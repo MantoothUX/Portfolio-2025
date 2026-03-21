@@ -68,11 +68,14 @@ function accretionRadiiForViewEdge(viewEdgeR: number): AccretionRadii {
   };
 }
 
-/** Furthest distance from origin on z=0 still inside the perspective frustum (world units). */
-function getViewEdgeRadius(cam: THREE.PerspectiveCamera, widthPx: number, heightPx: number): number {
-  const w = Math.max(widthPx, 1);
-  const h = Math.max(heightPx, 1);
-  const aspect = w / h;
+/**
+ * Furthest distance from origin on z=0 still inside the perspective frustum (world units).
+ * Uses the same aspect as Three’s projection (`camera.aspect`), not raw CSS pixels — R3F’s
+ * `size` can disagree with `camera.aspect` briefly after DPR/layout, which shrank the sim and
+ * left a tight “blob” in the center.
+ */
+function getViewEdgeRadiusCam(cam: THREE.PerspectiveCamera): number {
+  const aspect = cam.aspect > 0 && Number.isFinite(cam.aspect) ? cam.aspect : 1;
   const vFov = (cam.fov * Math.PI) / 180;
   const dist = Math.abs(cam.position.z);
   const halfH = Math.tan(vFov / 2) * dist;
@@ -89,7 +92,8 @@ function buildAccretionRingInitial(count: number, R: AccretionRadii): Float32Arr
     const u = hash01(i, 1);
     const v = hash01(i, 2);
     const w = hash01(i, 3);
-    const t = Math.pow(u, 0.5);
+    /* Bias slightly toward outer radii so the disc reads edge-to-edge, not a tight inner donut */
+    const t = 1 - Math.pow(1 - u, 1.35);
     const r = R.inner + t * (R.outer - R.inner);
     const theta = v * Math.PI * 2 + (w - 0.5) * 0.35;
     out[i * 3] = r * Math.cos(theta);
@@ -133,17 +137,18 @@ const _plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 const _mouseWorld = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
 
-function screenToPlaneZ0(
+/** NDC from canvas bounds so raycast matches the WebGL viewport (not window.innerWidth). */
+function screenToPlaneCanvas(
   clientX: number,
   clientY: number,
-  width: number,
-  height: number,
+  domElement: HTMLElement,
   camera: THREE.Camera,
   target: THREE.Vector3
 ): boolean {
-  if (width <= 0 || height <= 0) return false;
-  _ndc.x = (clientX / width) * 2 - 1;
-  _ndc.y = -(clientY / height) * 2 + 1;
+  const rect = domElement.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ndc, camera);
   const hit = _raycaster.ray.intersectPlane(_plane, target);
   return hit !== null;
@@ -157,7 +162,8 @@ type RepulsiveStarFieldProps = {
 };
 
 function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: RepulsiveStarFieldProps) {
-  const { camera, size } = useThree();
+  const { camera, gl } = useThree();
+  const camAspect = (camera as THREE.PerspectiveCamera).aspect;
   const pointsRef = useRef<THREE.Points>(null);
   const geomRef = useRef<THREE.BufferGeometry>(null);
   const radiiRef = useRef<AccretionRadii>(accretionRadiiForViewEdge(REF_VIEW_EDGE_R));
@@ -171,12 +177,11 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
 
   const layoutRadii = useMemo(() => {
     const cam = camera as THREE.PerspectiveCamera;
-    if (!cam || typeof cam.fov !== "number") {
+    if (!cam?.isPerspectiveCamera) {
       return accretionRadiiForViewEdge(REF_VIEW_EDGE_R);
     }
-    const vr = getViewEdgeRadius(cam, size.width, size.height);
-    return accretionRadiiForViewEdge(vr);
-  }, [camera, size.width, size.height]);
+    return accretionRadiiForViewEdge(getViewEdgeRadiusCam(cam));
+  }, [camera, camAspect]);
 
   const { pos, vel, count } = useMemo(() => {
     const posArr = buildAccretionRingInitial(pointCount, layoutRadii);
@@ -201,9 +206,8 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     const t = state.clock.elapsedTime;
 
     const cam = camera as THREE.PerspectiveCamera;
-    if (cam && typeof cam.fov === "number") {
-      const vr = getViewEdgeRadius(cam, size.width, size.height);
-      radiiRef.current = accretionRadiiForViewEdge(vr);
+    if (cam?.isPerspectiveCamera) {
+      radiiRef.current = accretionRadiiForViewEdge(getViewEdgeRadiusCam(cam));
     }
     const R = radiiRef.current;
 
@@ -212,17 +216,27 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     let my = 0;
     let mouseActive = false;
     if (m.active && !reduceMotion) {
-      mouseActive = screenToPlaneZ0(m.clientX, m.clientY, m.width, m.height, camera, _mouseWorld);
+      mouseActive = screenToPlaneCanvas(
+        m.clientX,
+        m.clientY,
+        gl.domElement,
+        camera,
+        _mouseWorld
+      );
       if (mouseActive) {
         mx = _mouseWorld.x;
         my = _mouseWorld.y;
       }
     }
 
-    /* Strong enough inward even with reduced motion so particles still cross the horizon and respawn */
-    const inwardBase = reduceMotion ? 1.05 : 1.65;
-    const swirlBase = reduceMotion ? 0.1 : 0.42;
-    const damping = reduceMotion ? 0.982 : 0.988;
+    /**
+     * Swirl + damping can balance into a stable orbit above the horizon → no rim respawn.
+     * Keep a strong radial sink so particles reliably cross R.horizon.
+     */
+    const inwardBase = reduceMotion ? 1.35 : 2.35;
+    const swirlBase = reduceMotion ? 0.09 : 0.2;
+    const radialSink = reduceMotion ? 0.42 : 0.75;
+    const damping = reduceMotion ? 0.984 : 0.989;
     const repelRadius = reduceMotion ? 0 : R.repelRadius;
     const repelStrength = reduceMotion ? 0 : 32;
 
@@ -250,6 +264,9 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const swirl = swirlBase * (0.85 + 0.15 * (1 - r / R.outer));
       ax += tx * swirl;
       ay += ty * swirl;
+      /* Extra inward pull independent of swirl — breaks Kepler-ish closed orbits */
+      ax -= ux * radialSink;
+      ay -= uy * radialSink;
 
       if (mouseActive) {
         const dx = px - mx;
