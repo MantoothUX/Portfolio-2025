@@ -40,25 +40,57 @@ function hash01(i: number, salt = 0): number {
   return x - Math.floor(x);
 }
 
-/** World-space disc: particles live in this annulus (accretion disc), spawn at outer rim */
-const ACCRETION_R_INNER = 1.15;
-const ACCRETION_R_OUTER = 6.85;
-/** Particles inside this radius “cross” the horizon and respawn at the edge */
-const EVENT_HORIZON_R = 0.42;
-const SPAWN_R_MIN = 6.15;
-const SPAWN_R_MAX = 7.05;
+/**
+ * Design-time radii at a reference visible edge (roughly desktop). Real values are scaled by
+ * `viewEdgeR` so spawn/annulus stay on-screen on narrow / portrait viewports (fixed world units
+ * put r≈6 off-screen when the frustum only shows r≈3.5 — respawns were invisible on phones).
+ */
+const REF_VIEW_EDGE_R = 6.85;
+
+export type AccretionRadii = {
+  inner: number;
+  outer: number;
+  horizon: number;
+  spawnMin: number;
+  spawnMax: number;
+  repelRadius: number;
+};
+
+function accretionRadiiForViewEdge(viewEdgeR: number): AccretionRadii {
+  const s = Math.max(viewEdgeR, 0.35) / REF_VIEW_EDGE_R;
+  return {
+    inner: 1.15 * s,
+    outer: 6.85 * s,
+    horizon: 0.42 * s,
+    spawnMin: 6.15 * s,
+    spawnMax: 7.05 * s,
+    repelRadius: 0.88 * s,
+  };
+}
+
+/** Furthest distance from origin on z=0 still inside the perspective frustum (world units). */
+function getViewEdgeRadius(cam: THREE.PerspectiveCamera, widthPx: number, heightPx: number): number {
+  const w = Math.max(widthPx, 1);
+  const h = Math.max(heightPx, 1);
+  const aspect = w / h;
+  const vFov = (cam.fov * Math.PI) / 180;
+  const dist = Math.abs(cam.position.z);
+  const halfH = Math.tan(vFov / 2) * dist;
+  const halfW = halfH * aspect;
+  return Math.hypot(halfW, halfH);
+}
 
 /**
  * Initial positions: thick annulus (accretion disc), avoiding the central void.
  */
-function buildAccretionRingInitial(count: number): Float32Array {
+function buildAccretionRingInitial(count: number, R: AccretionRadii): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const u = hash01(i, 1);
     const v = hash01(i, 2);
     const w = hash01(i, 3);
     const t = Math.pow(u, 0.5);
-    const r = ACCRETION_R_INNER + t * (ACCRETION_R_OUTER - ACCRETION_R_INNER);
+    const r = R.inner + t * (R.outer - R.inner);
     const theta = v * Math.PI * 2 + (w - 0.5) * 0.35;
     out[i * 3] = r * Math.cos(theta);
     out[i * 3 + 1] = r * Math.sin(theta);
@@ -68,10 +100,17 @@ function buildAccretionRingInitial(count: number): Float32Array {
 }
 
 /** Respawn at outer rim (new angle + radius jitter so the stream stays organic) */
-function respawnAtEdge(i: number, t: number, pos: Float32Array, vel: Float32Array, reduceMotion: boolean) {
+function respawnAtEdge(
+  i: number,
+  t: number,
+  pos: Float32Array,
+  vel: Float32Array,
+  reduceMotion: boolean,
+  R: AccretionRadii
+) {
   const ix = i * 3;
   const theta = hash01(i, 7) * Math.PI * 2 + t * 0.31 + hash01(i, 8) * 2.7;
-  const band = SPAWN_R_MIN + hash01(i, 9) * (SPAWN_R_MAX - SPAWN_R_MIN);
+  const band = R.spawnMin + hash01(i, 9) * (R.spawnMax - R.spawnMin);
   pos[ix] = band * Math.cos(theta);
   pos[ix + 1] = band * Math.sin(theta);
   pos[ix + 2] = 0;
@@ -118,9 +157,10 @@ type RepulsiveStarFieldProps = {
 };
 
 function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: RepulsiveStarFieldProps) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const pointsRef = useRef<THREE.Points>(null);
   const geomRef = useRef<THREE.BufferGeometry>(null);
+  const radiiRef = useRef<AccretionRadii>(accretionRadiiForViewEdge(REF_VIEW_EDGE_R));
 
   const spriteMap = useMemo(() => createGalaxyPointSpriteTexture(256), []);
   useEffect(() => {
@@ -129,8 +169,17 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     };
   }, [spriteMap]);
 
+  const layoutRadii = useMemo(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    if (!cam || typeof cam.fov !== "number") {
+      return accretionRadiiForViewEdge(REF_VIEW_EDGE_R);
+    }
+    const vr = getViewEdgeRadius(cam, size.width, size.height);
+    return accretionRadiiForViewEdge(vr);
+  }, [camera, size.width, size.height]);
+
   const { pos, vel, count } = useMemo(() => {
-    const posArr = buildAccretionRingInitial(pointCount);
+    const posArr = buildAccretionRingInitial(pointCount, layoutRadii);
     const velArr = new Float32Array(pointCount * 3);
     for (let i = 0; i < pointCount; i++) {
       const ix = i * 3;
@@ -142,7 +191,7 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       velArr[ix + 2] = 0;
     }
     return { pos: posArr, vel: velArr, count: pointCount };
-  }, [pointCount]);
+  }, [pointCount, layoutRadii]);
 
   /** Accretion-disc warm glow (dark) / deep teal (light) */
   const pointColor = darkMode ? "#ffbd7a" : "#0d3d4a";
@@ -150,6 +199,13 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
+
+    const cam = camera as THREE.PerspectiveCamera;
+    if (cam && typeof cam.fov === "number") {
+      const vr = getViewEdgeRadius(cam, size.width, size.height);
+      radiiRef.current = accretionRadiiForViewEdge(vr);
+    }
+    const R = radiiRef.current;
 
     const m = mouseRef.current;
     let mx = 0;
@@ -163,11 +219,11 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       }
     }
 
-    const inwardBase = reduceMotion ? 0.35 : 1.65;
-    const swirlBase = reduceMotion ? 0.08 : 0.42;
-    const damping = reduceMotion ? 0.97 : 0.988;
-    /** Tighter radius than before; strength unchanged for snappy push */
-    const repelRadius = reduceMotion ? 0 : 0.88;
+    /* Strong enough inward even with reduced motion so particles still cross the horizon and respawn */
+    const inwardBase = reduceMotion ? 1.05 : 1.65;
+    const swirlBase = reduceMotion ? 0.1 : 0.42;
+    const damping = reduceMotion ? 0.982 : 0.988;
+    const repelRadius = reduceMotion ? 0 : R.repelRadius;
     const repelStrength = reduceMotion ? 0 : 32;
 
     for (let i = 0; i < count; i++) {
@@ -176,8 +232,8 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       let py = pos[ix + 1];
       const r = Math.hypot(px, py);
 
-      if (r < EVENT_HORIZON_R) {
-        respawnAtEdge(i, t, pos, vel, reduceMotion);
+      if (r < R.horizon) {
+        respawnAtEdge(i, t, pos, vel, reduceMotion, R);
         continue;
       }
 
@@ -185,13 +241,13 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const ux = -px * invR;
       const uy = -py * invR;
       /** Stronger inward pull when farther out (viscous disc-ish) */
-      const inward = inwardBase * (0.55 + 0.45 * Math.min(r / ACCRETION_R_OUTER, 1));
+      const inward = inwardBase * (0.55 + 0.45 * Math.min(r / R.outer, 1));
       let ax = ux * inward;
       let ay = uy * inward;
       /** Kepler-ish swirl: tangential boost falls off slowly with r */
       const tx = -py * invR;
       const ty = px * invR;
-      const swirl = swirlBase * (0.85 + 0.15 * (1 - r / ACCRETION_R_OUTER));
+      const swirl = swirlBase * (0.85 + 0.15 * (1 - r / R.outer));
       ax += tx * swirl;
       ay += ty * swirl;
 
@@ -231,11 +287,11 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       {darkMode ? (
         <>
           <mesh position={[0, 0, -0.05]} renderOrder={-2}>
-            <circleGeometry args={[EVENT_HORIZON_R * 0.92, 64]} />
+            <circleGeometry args={[layoutRadii.horizon * 0.92, 64]} />
             <meshBasicMaterial color="#020202" transparent opacity={0.99} depthWrite={false} />
           </mesh>
           <mesh position={[0, 0, -0.04]} renderOrder={-1}>
-            <ringGeometry args={[EVENT_HORIZON_R * 1.05, EVENT_HORIZON_R * 1.35, 48]} />
+            <ringGeometry args={[layoutRadii.horizon * 1.05, layoutRadii.horizon * 1.35, 48]} />
             <meshBasicMaterial
               color="#ff9a4d"
               transparent
@@ -247,7 +303,7 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
         </>
       ) : (
         <mesh position={[0, 0, -0.05]} renderOrder={-2}>
-          <circleGeometry args={[EVENT_HORIZON_R * 0.85, 64]} />
+          <circleGeometry args={[layoutRadii.horizon * 0.85, 64]} />
           <meshBasicMaterial color="#e8e8e8" transparent opacity={0.35} depthWrite={false} />
         </mesh>
       )}
