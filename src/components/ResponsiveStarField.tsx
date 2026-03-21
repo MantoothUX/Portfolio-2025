@@ -2,17 +2,13 @@ import { useRef, useEffect, useMemo, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
-/**
- * Round point sprite. When `size` is large, a soft wide falloff reads as mushy blur —
- * keep a tight bright core and drop alpha quickly so stars stay crisp at 2× scale.
- */
+/* ─── Point-sprite texture ─── */
+
 function createGalaxyPointSpriteTexture(resolution = 256): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = resolution;
   const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    return new THREE.CanvasTexture(canvas);
-  }
+  if (!ctx) return new THREE.CanvasTexture(canvas);
   const cx = resolution / 2;
   const r = resolution / 2 - 0.5;
   const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, r);
@@ -34,36 +30,28 @@ function createGalaxyPointSpriteTexture(resolution = 256): THREE.CanvasTexture {
   return tex;
 }
 
-/** Deterministic [0,1) — stable galaxy layout across remounts */
 function hash01(i: number, salt = 0): number {
   const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }
 
-/**
- * Design-time radii at a reference visible edge (roughly desktop). Real values are scaled by
- * `viewEdgeR` so spawn/annulus stay on-screen on narrow / portrait viewports (fixed world units
- * put r≈6 off-screen when the frustum only shows r≈3.5 — respawns were invisible on phones).
- */
-const REF_VIEW_EDGE_R = 6.85;
+/* ─── Layout ─── */
 
-export type AccretionRadii = {
-  inner: number;
-  outer: number;
-  horizon: number;
-  repelRadius: number;
-};
-
-/** Black hole sits this fraction along +X from screen center → right gutter, clear of centered card */
 const BH_OFFSET_FRAC_X = 0.68;
 
-/**
- * Inside this multiple of the horizon radius, stars accrue “linger” time; after LINGER_MAX_SEC they
- * respawn (eaten) so they don’t stack into a permanent ring just outside the void.
- */
-const MOUTH_RADIUS_MULT = 4.75;
-const LINGER_MIN_SEC = 0.9;
-const LINGER_MAX_SEC = 2.0;
+/* ─── Physics ─── */
+
+const KILL_RADIUS_FRAC = 0.12;
+const GRAVITY = 3.0;
+const SWIRL = 0.12;
+const DAMPING = 0.993;
+const TANGENTIAL_DAMP = 0.955;
+const MAX_SPEED = 2.8;
+const BOUNCE_SPEED = 3.5;
+const REPEL_STRENGTH = 30;
+const REPEL_RADIUS_FRAC = 0.14;
+
+/* ─── Camera helpers ─── */
 
 function getFrustumHalfExtents(cam: THREE.PerspectiveCamera): { halfW: number; halfH: number } {
   const aspect = cam.aspect > 0 && Number.isFinite(cam.aspect) ? cam.aspect : 1;
@@ -74,80 +62,90 @@ function getFrustumHalfExtents(cam: THREE.PerspectiveCamera): { halfW: number; h
   return { halfW, halfH };
 }
 
-/** Max distance from (bx,by) to any corner of the z=0 view rect — scales the accretion disc from BH */
-function maxViewportRadiusFromPoint(cam: THREE.PerspectiveCamera, bx: number, by: number): number {
+function maxViewRadiusFromBh(cam: THREE.PerspectiveCamera, bhX: number, bhY: number): number {
   const { halfW, halfH } = getFrustumHalfExtents(cam);
-  const corners: [number, number][] = [
+  let mx = 0.5;
+  for (const [cx, cy] of [
     [halfW, halfH],
     [-halfW, halfH],
     [halfW, -halfH],
     [-halfW, -halfH],
-  ];
-  let m = 0.35;
-  for (const [cx, cy] of corners) {
-    m = Math.max(m, Math.hypot(cx - bx, cy - by));
+  ] as [number, number][]) {
+    mx = Math.max(mx, Math.hypot(cx - bhX, cy - bhY));
   }
-  return m;
+  return mx;
 }
 
-function accretionRadiiForBlackHole(cam: THREE.PerspectiveCamera, bhX: number, bhY: number): AccretionRadii {
-  const viewMaxR = maxViewportRadiusFromPoint(cam, bhX, bhY);
-  const s = Math.max(viewMaxR, 0.35) / REF_VIEW_EDGE_R;
-  return {
-    inner: 1.15 * s,
-    outer: 6.85 * s,
-    /* Swallow radius (half of prior 0.48*s for a smaller “hole” vs background) */
-    horizon: 0.24 * s,
-    repelRadius: 0.88 * s,
-  };
-}
+/* ─── Initial star positions: scattered across viewport ─── */
 
-/**
- * Initial positions: annulus around the black hole center (not screen center).
- */
-function buildAccretionRingInitial(
+function buildInitialPositions(
   count: number,
-  R: AccretionRadii,
+  halfW: number,
+  halfH: number,
   bhX: number,
-  bhY: number
+  bhY: number,
+  killR: number
 ): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const u = hash01(i, 1);
-    const v = hash01(i, 2);
-    const w = hash01(i, 3);
-    const t = 1 - Math.pow(1 - u, 1.35);
-    const rad = R.inner + t * (R.outer - R.inner);
-    const theta = v * Math.PI * 2 + (w - 0.5) * 0.35;
-    out[i * 3] = bhX + rad * Math.cos(theta);
-    out[i * 3 + 1] = bhY + rad * Math.sin(theta);
+    let x = (hash01(i, 1) * 2 - 1) * halfW;
+    let y = (hash01(i, 2) * 2 - 1) * halfH;
+    const dx = x - bhX;
+    const dy = y - bhY;
+    const r = Math.hypot(dx, dy);
+    if (r < killR * 3) {
+      const rr = Math.max(r, 0.01);
+      const pushR = killR * 3 + hash01(i, 5) * 2;
+      x = bhX + (dx / rr) * pushR;
+      y = bhY + (dy / rr) * pushR;
+    }
+    out[i * 3] = x;
+    out[i * 3 + 1] = y;
     out[i * 3 + 2] = 0;
   }
   return out;
 }
 
-/**
- * After crossing the horizon, respawn on the **viewport rectangle** (page edges), then rush + swirl
- * toward the black hole so streams stay visible across the full canvas.
- */
-function respawnAtViewportEdge(
+function buildInitialVelocities(
+  count: number,
+  pos: Float32Array,
+  bhX: number,
+  bhY: number,
+  maxR: number
+): Float32Array {
+  const vel = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const ix = i * 3;
+    const dx = bhX - pos[ix];
+    const dy = bhY - pos[ix + 1];
+    const d = Math.hypot(dx, dy) + 1e-5;
+    const distFrac = 1 - Math.min(d / maxR, 1);
+    const speed = 0.08 + distFrac * 0.6;
+    vel[ix] = (dx / d) * speed;
+    vel[ix + 1] = (dy / d) * speed;
+  }
+  return vel;
+}
+
+/* ─── Respawn at a random viewport edge ─── */
+
+function respawnAtEdge(
   i: number,
   pos: Float32Array,
   vel: Float32Array,
-  reduceMotion: boolean,
   halfW: number,
   halfH: number,
   bhX: number,
-  bhY: number
+  bhY: number,
+  reduceMotion: boolean
 ) {
   const ix = i * 3;
-  const margin = 0.035 + hash01(i, 21) * 0.085;
+  const margin = 0.02 + Math.random() * 0.06;
   const mw = halfW * (1 + margin);
   const mh = halfH * (1 + margin);
-  const edge = Math.floor(hash01(i, 22) * 4);
-  const u = hash01(i, 23);
-  let x: number;
-  let y: number;
+  const edge = Math.floor(Math.random() * 4);
+  const u = Math.random();
+  let x: number, y: number;
   if (edge === 0) {
     x = (u * 2 - 1) * mw;
     y = mh;
@@ -165,18 +163,19 @@ function respawnAtViewportEdge(
   pos[ix + 1] = y;
   pos[ix + 2] = 0;
 
-  const rdx = bhX - x;
-  const rdy = bhY - y;
-  const rd = Math.hypot(rdx, rdy) + 1e-5;
-  /* Edge respawn in-rush (was ~0.65 / 1.35–1.8); lowered for slower drift toward BH */
-  const spin = reduceMotion ? 0.045 : 0.12 + hash01(i, 10) * 0.22;
-  const rush = reduceMotion ? 0.36 : 0.72 + hash01(i, 24) * 0.25;
-  const tx = -rdy / rd;
-  const ty = rdx / rd;
-  vel[ix] = (rdx / rd) * rush + tx * spin;
-  vel[ix + 1] = (rdy / rd) * rush + ty * spin;
+  const dx = bhX - x;
+  const dy = bhY - y;
+  const d = Math.hypot(dx, dy) + 1e-5;
+  const speed = reduceMotion ? 0.15 : 0.15 + Math.random() * 0.35;
+  const spread = (Math.random() - 0.5) * 0.2;
+  const ux = dx / d;
+  const uy = dy / d;
+  vel[ix] = (ux - uy * spread) * speed;
+  vel[ix + 1] = (uy + ux * spread) * speed;
   vel[ix + 2] = 0;
 }
+
+/* ─── Raycast helpers ─── */
 
 export type MousePlaneRef = {
   clientX: number;
@@ -191,7 +190,6 @@ const _plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 const _mouseWorld = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
 
-/** NDC from canvas bounds so raycast matches the WebGL viewport (not window.innerWidth). */
 function screenToPlaneCanvas(
   clientX: number,
   clientY: number,
@@ -204,14 +202,13 @@ function screenToPlaneCanvas(
   _ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   _ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   _raycaster.setFromCamera(_ndc, camera);
-  const hit = _raycaster.ray.intersectPlane(_plane, target);
-  return hit !== null;
+  return _raycaster.ray.intersectPlane(_plane, target) !== null;
 }
+
+/* ─── Inner star field component ─── */
 
 type RepulsiveStarFieldProps = {
   darkMode: boolean;
-  /** Must match `<color attach="background" />` so the void is invisible */
-  bgColor: string;
   mouseRef: React.MutableRefObject<MousePlaneRef>;
   reduceMotion: boolean;
   pointCount: number;
@@ -219,193 +216,159 @@ type RepulsiveStarFieldProps = {
 
 function RepulsiveStarField({
   darkMode,
-  bgColor,
   mouseRef,
   reduceMotion,
   pointCount,
 }: RepulsiveStarFieldProps) {
   const { camera, gl } = useThree();
-  const camAspect = (camera as THREE.PerspectiveCamera).aspect;
+  const cam = camera as THREE.PerspectiveCamera;
+  const camAspect = cam.aspect;
   const pointsRef = useRef<THREE.Points>(null);
   const geomRef = useRef<THREE.BufferGeometry>(null);
-  /** Seconds spent in the inner “mouth” band per particle (indexed by i) */
-  const lingerInMouthRef = useRef<Float32Array>(new Float32Array(0));
-  const radiiRef = useRef<AccretionRadii>({
-    inner: 1.15,
-    outer: 6.85,
-    horizon: 0.24,
-    repelRadius: 0.88,
-  });
 
-  const spriteMap = useMemo(() => createGalaxyPointSpriteTexture(256), []);
-  useEffect(() => {
-    return () => {
-      spriteMap.dispose();
-    };
-  }, [spriteMap]);
+  const starTexture = useMemo(() => createGalaxyPointSpriteTexture(256), []);
+  useEffect(() => () => { starTexture.dispose(); }, [starTexture]);
 
-  const layoutBhAndRadii = useMemo(() => {
-    const cam = camera as THREE.PerspectiveCamera;
-    if (!cam?.isPerspectiveCamera) {
-      const bhX = REF_VIEW_EDGE_R * BH_OFFSET_FRAC_X * 0.5;
-      return {
-        bh: { x: bhX, y: 0 },
-        R: {
-          inner: 1.15,
-          outer: 6.85,
-          horizon: 0.24,
-          repelRadius: 0.88,
-        } satisfies AccretionRadii,
-      };
-    }
-    const { halfW } = getFrustumHalfExtents(cam);
+  const layout = useMemo(() => {
+    const { halfW, halfH } = cam?.isPerspectiveCamera
+      ? getFrustumHalfExtents(cam)
+      : { halfW: 5.88, halfH: 3.31 };
     const bhX = halfW * BH_OFFSET_FRAC_X;
     const bhY = 0;
-    return {
-      bh: { x: bhX, y: bhY },
-      R: accretionRadiiForBlackHole(cam, bhX, bhY),
-    };
-  }, [camera, camAspect]);
+    const maxR = cam?.isPerspectiveCamera
+      ? maxViewRadiusFromBh(cam, bhX, bhY)
+      : 10;
+    const killR = maxR * KILL_RADIUS_FRAC;
+    const repelR = maxR * REPEL_RADIUS_FRAC;
+    return { halfW, halfH, bhX, bhY, maxR, killR, repelR };
+  }, [cam, camAspect]);
 
-  const { pos, vel, count } = useMemo(() => {
-    const { bh, R } = layoutBhAndRadii;
-    const posArr = buildAccretionRingInitial(pointCount, R, bh.x, bh.y);
-    const velArr = new Float32Array(pointCount * 3);
-    for (let i = 0; i < pointCount; i++) {
-      const ix = i * 3;
-      const px = posArr[ix];
-      const py = posArr[ix + 1];
-      const rx = px - bh.x;
-      const ry = py - bh.y;
-      /* Initial tangential speed (was 0.15–0.35) */
-      const spin = 0.085 + hash01(i, 11) * 0.11;
-      velArr[ix] = -spin * ry;
-      velArr[ix + 1] = spin * rx;
-      velArr[ix + 2] = 0;
-    }
-    return { pos: posArr, vel: velArr, count: pointCount };
-  }, [pointCount, layoutBhAndRadii]);
+  const { pos, vel, bounced, count } = useMemo(() => {
+    const { halfW, halfH, bhX, bhY, killR, maxR } = layout;
+    const posArr = buildInitialPositions(pointCount, halfW, halfH, bhX, bhY, killR);
+    const velArr = buildInitialVelocities(pointCount, posArr, bhX, bhY, maxR);
+    const bouncedArr = new Uint8Array(pointCount);
+    return { pos: posArr, vel: velArr, bounced: bouncedArr, count: pointCount };
+  }, [pointCount, layout]);
 
-  /** Accretion-disc warm glow (dark) / deep teal (light) */
-  const pointColor = darkMode ? "#ffbd7a" : "#0d3d4a";
+  const pointColor = darkMode ? "#ffbd7a" : "#166534";
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-
-    const cam = camera as THREE.PerspectiveCamera;
     const { halfW, halfH } = cam?.isPerspectiveCamera
       ? getFrustumHalfExtents(cam)
-      : { halfW: 3.31, halfH: 3.31 };
+      : { halfW: 5.88, halfH: 3.31 };
     const bhX = halfW * BH_OFFSET_FRAC_X;
     const bhY = 0;
-    if (cam?.isPerspectiveCamera) {
-      radiiRef.current = accretionRadiiForBlackHole(cam, bhX, bhY);
-    }
-    const R = radiiRef.current;
+    const maxR = cam?.isPerspectiveCamera
+      ? maxViewRadiusFromBh(cam, bhX, bhY)
+      : 10;
+    const killR = maxR * KILL_RADIUS_FRAC;
+    const repelR = maxR * REPEL_RADIUS_FRAC;
 
+    let mx = 0, my = 0, mouseActive = false;
     const m = mouseRef.current;
-    let mx = 0;
-    let my = 0;
-    let mouseActive = false;
     if (m.active && !reduceMotion) {
-      mouseActive = screenToPlaneCanvas(
-        m.clientX,
-        m.clientY,
-        gl.domElement,
-        camera,
-        _mouseWorld
-      );
-      if (mouseActive) {
-        mx = _mouseWorld.x;
-        my = _mouseWorld.y;
-      }
+      mouseActive = screenToPlaneCanvas(m.clientX, m.clientY, gl.domElement, camera, _mouseWorld);
+      if (mouseActive) { mx = _mouseWorld.x; my = _mouseWorld.y; }
     }
 
-    /**
-     * Accretion “speed” tunables (world units / sec²-ish; scaled by delta each frame).
-     * Previous defaults before slow-down: inwardBase 1.35 / 2.35, swirlBase 0.09 / 0.2,
-     * radialSink 0.42 / 0.75, damping 0.984 / 0.989. Respawn rush was ~0.65 / 1.35–1.8.
-     */
-    const inwardBase = reduceMotion ? 0.75 : 1.3;
-    const swirlBase = reduceMotion ? 0.05 : 0.11;
-    const radialSink = reduceMotion ? 0.24 : 0.42;
-    const damping = reduceMotion ? 0.986 : 0.991;
-    const repelRadius = reduceMotion ? 0 : R.repelRadius;
-    const repelStrength = reduceMotion ? 0 : 32;
-
-    let linger = lingerInMouthRef.current;
-    if (linger.length !== count) {
-      linger = new Float32Array(count);
-      lingerInMouthRef.current = linger;
-    }
-
-    const mouthR = R.horizon * MOUTH_RADIUS_MULT;
+    const grav = reduceMotion ? GRAVITY * 0.4 : GRAVITY;
+    const swirlAmt = reduceMotion ? SWIRL * 0.3 : SWIRL;
+    const damp = reduceMotion ? 0.986 : DAMPING;
+    const tDamp = reduceMotion ? 0.94 : TANGENTIAL_DAMP;
+    const offscreenW = halfW * 1.4;
+    const offscreenH = halfH * 1.4;
 
     for (let i = 0; i < count; i++) {
       const ix = i * 3;
-      let px = pos[ix];
-      let py = pos[ix + 1];
+      const px = pos[ix];
+      const py = pos[ix + 1];
       const dx = px - bhX;
       const dy = py - bhY;
       const r = Math.hypot(dx, dy);
 
-      if (r < R.horizon) {
-        linger[i] = 0;
-        respawnAtViewportEdge(i, pos, vel, reduceMotion, halfW, halfH, bhX, bhY);
+      const u = hash01(i, 77);
+      const pKillR = killR * (0.08 + u * u * 1.1);
+
+      if (!Number.isFinite(r)) {
+        bounced[i] = 0;
+        respawnAtEdge(i, pos, vel, halfW, halfH, bhX, bhY, reduceMotion);
         continue;
       }
 
-      /* Eat stars that orbit too long in the inner band (avoids dense ring at r ≈ horizon) */
-      if (r < mouthR) {
-        linger[i] += dt;
-        const lingerLimit = LINGER_MIN_SEC + hash01(i, 50) * (LINGER_MAX_SEC - LINGER_MIN_SEC);
-        if (linger[i] >= lingerLimit) {
-          linger[i] = 0;
-          respawnAtViewportEdge(i, pos, vel, reduceMotion, halfW, halfH, bhX, bhY);
+      if (r < pKillR) {
+        if (bounced[i] >= 1) {
+          bounced[i] = 0;
+          respawnAtEdge(i, pos, vel, halfW, halfH, bhX, bhY, reduceMotion);
           continue;
         }
-      } else {
-        linger[i] = 0;
+        bounced[i] = 1;
+        const invR2 = 1 / (r + 1e-5);
+        const outX = dx * invR2;
+        const outY = dy * invR2;
+        const bSpeed = BOUNCE_SPEED;
+        const bSpread = (Math.random() - 0.5) * 0.8;
+        vel[ix] = (outX + (-outY) * bSpread) * bSpeed;
+        vel[ix + 1] = (outY + outX * bSpread) * bSpeed;
+        pos[ix] = bhX + outX * (pKillR * 1.05);
+        pos[ix + 1] = bhY + outY * (pKillR * 1.05);
+        continue;
       }
 
-      const invR = 1 / (r + 1e-5);
-      const ux = -dx * invR;
-      const uy = -dy * invR;
-      /** Stronger inward pull when farther out (viscous disc-ish) */
-      const inward = inwardBase * (0.55 + 0.45 * Math.min(r / R.outer, 1));
-      let ax = ux * inward;
-      let ay = uy * inward;
-      /** Kepler-ish swirl around BH */
-      const tx = -dy * invR;
-      const ty = dx * invR;
-      const swirl = swirlBase * (0.85 + 0.15 * (1 - r / R.outer));
-      ax += tx * swirl;
-      ay += ty * swirl;
-      /* Extra inward pull; stronger in the mouth so orbits collapse instead of parking */
-      const mouthBoost = r < mouthR ? (reduceMotion ? 0.55 : 1.05) : 0;
-      ax -= ux * (radialSink + mouthBoost);
-      ay -= uy * (radialSink + mouthBoost);
+      if (Math.abs(px) > offscreenW || Math.abs(py) > offscreenH) {
+        bounced[i] = 0;
+        respawnAtEdge(i, pos, vel, halfW, halfH, bhX, bhY, reduceMotion);
+        continue;
+      }
+
+      const invR = 1 / r;
+      const toX = -dx * invR;
+      const toY = -dy * invR;
+      const perpX = -dy * invR;
+      const perpY = dx * invR;
+
+      const gravAccel = grav / Math.max(r, pKillR);
+      let ax = toX * gravAccel;
+      let ay = toY * gravAccel;
+
+      ax += perpX * swirlAmt;
+      ay += perpY * swirlAmt;
 
       if (mouseActive) {
-        const dx = px - mx;
-        const dy = py - my;
-        const distSq = dx * dx + dy * dy + 1e-8;
-        const dist = Math.sqrt(distSq);
-        if (dist < repelRadius) {
-          const fall = 1 - dist / repelRadius;
-          const f = (repelStrength * fall * fall) / dist;
-          ax += dx * f;
-          ay += dy * f;
+        const mdx = px - mx;
+        const mdy = py - my;
+        const mDist = Math.hypot(mdx, mdy);
+        if (mDist < repelR && mDist > 0.01) {
+          const fall = 1 - mDist / repelR;
+          const f = (REPEL_STRENGTH * fall * fall) / mDist;
+          ax += mdx * f;
+          ay += mdy * f;
         }
       }
 
-      vel[ix] = (vel[ix] + ax * dt) * damping;
-      vel[ix + 1] = (vel[ix + 1] + ay * dt) * damping;
-      vel[ix + 2] *= damping;
+      let vx = (vel[ix] + ax * dt) * damp;
+      let vy = (vel[ix + 1] + ay * dt) * damp;
 
-      pos[ix] += vel[ix] * dt;
-      pos[ix + 1] += vel[ix + 1] * dt;
-      pos[ix + 2] += vel[ix + 2] * dt;
+      const vRad = vx * toX + vy * toY;
+      const vRadX = toX * vRad;
+      const vRadY = toY * vRad;
+      vx = vRadX + (vx - vRadX) * tDamp;
+      vy = vRadY + (vy - vRadY) * tDamp;
+
+      const speed = Math.hypot(vx, vy);
+      if (speed > MAX_SPEED) {
+        const s = MAX_SPEED / speed;
+        vx *= s;
+        vy *= s;
+      }
+
+      vel[ix] = vx;
+      vel[ix + 1] = vy;
+      vel[ix + 2] = 0;
+
+      pos[ix] += vx * dt;
+      pos[ix + 1] += vy * dt;
     }
 
     const geom = geomRef.current;
@@ -418,44 +381,36 @@ function RepulsiveStarField({
 
   return (
     <>
-      {/*
-        Match canvas exactly: tone mapping + scene fog otherwise turn #fff / #000 into muddy gray.
-        Still behind points (transparent pass draws on top).
-      */}
-      <mesh position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, -0.06]} renderOrder={-2}>
-        <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.96, 64]} />
-        <meshBasicMaterial
-          color={bgColor}
+      <points ref={pointsRef}>
+        <bufferGeometry ref={geomRef}>
+          <bufferAttribute
+            attach="attributes-position"
+            count={count}
+            array={pos}
+            itemSize={3}
+            args={[pos, 3]}
+          />
+        </bufferGeometry>
+        <pointsMaterial
+          map={starTexture}
+          size={darkMode ? 0.0825 : 0.094}
+          color={pointColor}
+          sizeAttenuation
+          transparent
+          opacity={darkMode ? 0.82 : 0.9}
+          alphaTest={0.035}
+          blending={darkMode ? THREE.AdditiveBlending : THREE.NormalBlending}
           depthWrite={false}
           depthTest
+          alphaToCoverage={false}
           toneMapped={false}
-          fog={false}
         />
-      </mesh>
-    <points ref={pointsRef}>
-      <bufferGeometry ref={geomRef}>
-        <bufferAttribute attach="attributes-position" count={count} array={pos} itemSize={3} args={[pos, 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        map={spriteMap}
-        /* 75% of doubled size — crisp sprite + alphaTest unchanged */
-        size={darkMode ? 0.0825 : 0.0975}
-        color={pointColor}
-        sizeAttenuation
-        transparent
-        opacity={darkMode ? 0.82 : 0.88}
-        /* Trim the faintest fringe so enlarged points don’t look like big soft blobs */
-        alphaTest={0.035}
-        /* Additive on white background washes out; normal blend reads on light mode */
-        blending={darkMode ? THREE.AdditiveBlending : THREE.NormalBlending}
-        depthWrite={false}
-        depthTest
-        alphaToCoverage={false}
-      />
-    </points>
+      </points>
     </>
   );
 }
+
+/* ─── Hooks ─── */
 
 function usePointerPlaneRef(): React.MutableRefObject<MousePlaneRef> {
   const ref = useRef<MousePlaneRef>({
@@ -500,7 +455,9 @@ function usePointerPlaneRef(): React.MutableRefObject<MousePlaneRef> {
 
 function useReducedMotionFlag(): boolean {
   const [reduce, setReduce] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false
+    typeof window !== "undefined"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false
   );
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -518,7 +475,6 @@ type NetworkConnectionHint = {
   removeEventListener?: (type: "change", fn: () => void) => void;
 };
 
-/** Fewer particles + lower DPR on Save-Data / slow networks (Network Information API). */
 function getNetworkParticleScale(): number {
   if (typeof navigator === "undefined") return 1;
   const c = (navigator as Navigator & { connection?: NetworkConnectionHint }).connection;
@@ -576,7 +532,6 @@ function useResponsivePointCount(): number {
   return n;
 }
 
-/** Wait for idle (or timeout) before mounting WebGL so text/layout paint first on slow devices. */
 function useDeferWebGLMount(timeoutMs = 2800) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -600,15 +555,8 @@ function useDeferWebGLMount(timeoutMs = 2800) {
   return ready;
 }
 
-/**
- * Full-screen WebGL background for Prototypes routes: accretion-disc flow around a central void
- * (inward spiral, particles respawn at the outer rim). Silhouette nods to black-hole illustrations
- * e.g. https://cdn.mos.cms.futurecdn.net/s7ciDuGDKyYCHhMgG3guXY-1920-80.jpg
- *
- * **Why CPU?** Each frame, a JavaScript loop updates every particle (inward flow, swirl, mouse repel,
- * respawn). WebGL only *draws* points from those positions. True GPU sim would use a vertex shader
- * with time uniforms or a compute buffer — doable later if we need more particles.
- */
+/* ─── Public component ─── */
+
 export default function ResponsiveStarField({ darkMode }: { darkMode: boolean }) {
   const mouseRef = usePointerPlaneRef();
   const reduceMotion = useReducedMotionFlag();
@@ -657,7 +605,6 @@ export default function ResponsiveStarField({ darkMode }: { darkMode: boolean })
           <RepulsiveStarField
             key={pointCount}
             darkMode={darkMode}
-            bgColor={bgColor}
             mouseRef={mouseRef}
             reduceMotion={reduceMotion}
             pointCount={pointCount}
