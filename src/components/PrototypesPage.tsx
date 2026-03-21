@@ -4,8 +4,25 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Folder, FileText, ExternalLink } from 'lucide-react';
 import prototypesData from '../content/prototypes.json';
 import { cn } from '../lib/utils';
-import SpinningGlobe from './SpinningGlobe';
 import { useDarkMode } from '../contexts/DarkModeContext';
+
+const ResponsiveStarField = lazy(() => import('./ResponsiveStarField'));
+
+/** Chunk + WebGL deferred inside component; Suspense avoids blocking first paint. */
+function PrototypesStarFieldBackdrop({ darkMode }: { darkMode: boolean }) {
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="fixed inset-0 overflow-hidden z-0 pointer-events-none"
+          style={{ background: darkMode ? '#000' : '#fff' }}
+        />
+      }
+    >
+      <ResponsiveStarField darkMode={darkMode} />
+    </Suspense>
+  );
+}
 
 // Lazy load prototype components
 const DoorHandleCheckin = lazy(() => import('../prototypes/door-handle-checkin/DoorHandleCheckin'));
@@ -202,9 +219,9 @@ export default function PrototypesPage() {
         className="min-h-screen pb-24 transition-colors duration-300 relative"
       >
         {/* Spinning Globe Background */}
-        <SpinningGlobe darkMode={darkMode} />
+        <PrototypesStarFieldBackdrop darkMode={darkMode} />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 lg:px-12 py-12 relative z-10" style={{ isolation: 'isolate' }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 lg:px-12 py-12 relative z-10">
           <div className="max-w-3xl">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -222,14 +239,30 @@ export default function PrototypesPage() {
               </h1>
             </motion.div>
 
-            {/* Projects List Container */}
+            {/* Projects List Container — glass so accretion field shows through */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2, duration: 0.5 }}
-              className="bg-white/90 dark:bg-gray-900/80 backdrop-blur-md rounded-xl md:rounded-2xl border border-gray-200/50 dark:border-gray-700/50 p-4 sm:p-6 md:p-8 shadow-2xl overflow-hidden"
+              className={cn(
+                'relative overflow-hidden rounded-xl md:rounded-2xl p-4 sm:p-6 md:p-8 shadow-2xl',
+                'border border-white/55 dark:border-white/[0.14]',
+                'bg-white/38 dark:bg-zinc-950/32',
+                'backdrop-blur-xl backdrop-saturate-150',
+                'ring-1 ring-inset ring-black/[0.04] dark:ring-white/[0.06]'
+              )}
             >
-            <div className="space-y-4 sm:space-y-6">
+              {/* Top gloss highlight */}
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-24 rounded-t-[inherit] bg-gradient-to-b from-white/55 via-white/15 to-transparent dark:from-white/[0.14] dark:via-white/[0.04] dark:to-transparent"
+                aria-hidden
+              />
+              {/* Diagonal specular sheen */}
+              <div
+                className="pointer-events-none absolute -left-1/4 -top-1/2 h-[140%] w-1/2 rotate-[18deg] bg-gradient-to-r from-white/25 via-white/8 to-transparent dark:from-white/[0.08] dark:via-white/[0.02] dark:to-transparent opacity-80"
+                aria-hidden
+              />
+            <div className="relative z-10 space-y-4 sm:space-y-6">
               {data.categories.map((category, categoryIndex) => (
                 <motion.div
                   key={category.name}
@@ -249,7 +282,7 @@ export default function PrototypesPage() {
                       <motion.button
                         key={item.id}
                         onClick={() => handlePrototypeClick(item)}
-                        className="flex items-center gap-2 sm:gap-3 w-full text-left p-2 sm:p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors group"
+                        className="flex items-center gap-2 sm:gap-3 w-full text-left p-2 sm:p-3 rounded-lg hover:bg-white/35 dark:hover:bg-white/[0.07] transition-colors group"
                         whileHover={{ x: 4 }}
                       >
                         <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 dark:text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors flex-shrink-0" />
@@ -316,7 +349,7 @@ const PrototypeViewer = ({ slug, prototype, darkMode, onToggleDarkMode }: { slug
   if (!PrototypeComponent) {
     return (
       <div className="min-h-screen transition-colors duration-300 relative">
-        <SpinningGlobe darkMode={darkMode} />
+        <PrototypesStarFieldBackdrop darkMode={darkMode} />
         <div className="relative z-10 flex items-center justify-center min-h-screen">
           <div className="text-center p-8">
             <p className="text-gray-600 dark:text-gray-400 mb-4" style={{ fontFamily: "'balto', sans-serif", fontSize: '18px' }}>
@@ -339,7 +372,7 @@ const PrototypeViewer = ({ slug, prototype, darkMode, onToggleDarkMode }: { slug
   return (
     <div className="min-h-screen transition-colors duration-300 relative">
       {/* Spinning Globe Background */}
-      <SpinningGlobe darkMode={darkMode} />
+      <PrototypesStarFieldBackdrop darkMode={darkMode} />
 
       <div className="sticky top-0 z-10 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm border-b border-gray-200 dark:border-zinc-800 px-6 py-4">
         <button
