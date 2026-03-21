@@ -57,6 +57,14 @@ export type AccretionRadii = {
 /** Black hole sits this fraction along +X from screen center → right gutter, clear of centered card */
 const BH_OFFSET_FRAC_X = 0.68;
 
+/**
+ * Inside this multiple of the horizon radius, stars accrue “linger” time; after LINGER_MAX_SEC they
+ * respawn (eaten) so they don’t stack into a permanent ring just outside the void.
+ */
+const MOUTH_RADIUS_MULT = 4.75;
+const LINGER_MIN_SEC = 0.9;
+const LINGER_MAX_SEC = 2.0;
+
 function getFrustumHalfExtents(cam: THREE.PerspectiveCamera): { halfW: number; halfH: number } {
   const aspect = cam.aspect > 0 && Number.isFinite(cam.aspect) ? cam.aspect : 1;
   const vFov = (cam.fov * Math.PI) / 180;
@@ -88,8 +96,8 @@ function accretionRadiiForBlackHole(cam: THREE.PerspectiveCamera, bhX: number, b
   return {
     inner: 1.15 * s,
     outer: 6.85 * s,
-    /* Slightly generous so swallow + respawn fires reliably every pass */
-    horizon: 0.48 * s,
+    /* Swallow radius (half of prior 0.48*s for a smaller “hole” vs background) */
+    horizon: 0.24 * s,
     repelRadius: 0.88 * s,
   };
 }
@@ -160,8 +168,9 @@ function respawnAtViewportEdge(
   const rdx = bhX - x;
   const rdy = bhY - y;
   const rd = Math.hypot(rdx, rdy) + 1e-5;
-  const spin = reduceMotion ? 0.08 : 0.22 + hash01(i, 10) * 0.4;
-  const rush = reduceMotion ? 0.65 : 1.35 + hash01(i, 24) * 0.45;
+  /* Edge respawn in-rush (was ~0.65 / 1.35–1.8); lowered for slower drift toward BH */
+  const spin = reduceMotion ? 0.045 : 0.12 + hash01(i, 10) * 0.22;
+  const rush = reduceMotion ? 0.36 : 0.72 + hash01(i, 24) * 0.25;
   const tx = -rdy / rd;
   const ty = rdx / rd;
   vel[ix] = (rdx / rd) * rush + tx * spin;
@@ -201,20 +210,30 @@ function screenToPlaneCanvas(
 
 type RepulsiveStarFieldProps = {
   darkMode: boolean;
+  /** Must match `<color attach="background" />` so the void is invisible */
+  bgColor: string;
   mouseRef: React.MutableRefObject<MousePlaneRef>;
   reduceMotion: boolean;
   pointCount: number;
 };
 
-function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: RepulsiveStarFieldProps) {
+function RepulsiveStarField({
+  darkMode,
+  bgColor,
+  mouseRef,
+  reduceMotion,
+  pointCount,
+}: RepulsiveStarFieldProps) {
   const { camera, gl } = useThree();
   const camAspect = (camera as THREE.PerspectiveCamera).aspect;
   const pointsRef = useRef<THREE.Points>(null);
   const geomRef = useRef<THREE.BufferGeometry>(null);
+  /** Seconds spent in the inner “mouth” band per particle (indexed by i) */
+  const lingerInMouthRef = useRef<Float32Array>(new Float32Array(0));
   const radiiRef = useRef<AccretionRadii>({
     inner: 1.15,
     outer: 6.85,
-    horizon: 0.48,
+    horizon: 0.24,
     repelRadius: 0.88,
   });
 
@@ -234,7 +253,7 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
         R: {
           inner: 1.15,
           outer: 6.85,
-          horizon: 0.48,
+          horizon: 0.24,
           repelRadius: 0.88,
         } satisfies AccretionRadii,
       };
@@ -258,7 +277,8 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const py = posArr[ix + 1];
       const rx = px - bh.x;
       const ry = py - bh.y;
-      const spin = 0.15 + hash01(i, 11) * 0.2;
+      /* Initial tangential speed (was 0.15–0.35) */
+      const spin = 0.085 + hash01(i, 11) * 0.11;
       velArr[ix] = -spin * ry;
       velArr[ix + 1] = spin * rx;
       velArr[ix + 2] = 0;
@@ -302,15 +322,24 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     }
 
     /**
-     * Swirl + damping can balance into a stable orbit above the horizon → no rim respawn.
-     * Keep a strong radial sink so particles reliably cross R.horizon.
+     * Accretion “speed” tunables (world units / sec²-ish; scaled by delta each frame).
+     * Previous defaults before slow-down: inwardBase 1.35 / 2.35, swirlBase 0.09 / 0.2,
+     * radialSink 0.42 / 0.75, damping 0.984 / 0.989. Respawn rush was ~0.65 / 1.35–1.8.
      */
-    const inwardBase = reduceMotion ? 1.35 : 2.35;
-    const swirlBase = reduceMotion ? 0.09 : 0.2;
-    const radialSink = reduceMotion ? 0.42 : 0.75;
-    const damping = reduceMotion ? 0.984 : 0.989;
+    const inwardBase = reduceMotion ? 0.75 : 1.3;
+    const swirlBase = reduceMotion ? 0.05 : 0.11;
+    const radialSink = reduceMotion ? 0.24 : 0.42;
+    const damping = reduceMotion ? 0.986 : 0.991;
     const repelRadius = reduceMotion ? 0 : R.repelRadius;
     const repelStrength = reduceMotion ? 0 : 32;
+
+    let linger = lingerInMouthRef.current;
+    if (linger.length !== count) {
+      linger = new Float32Array(count);
+      lingerInMouthRef.current = linger;
+    }
+
+    const mouthR = R.horizon * MOUTH_RADIUS_MULT;
 
     for (let i = 0; i < count; i++) {
       const ix = i * 3;
@@ -321,8 +350,22 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const r = Math.hypot(dx, dy);
 
       if (r < R.horizon) {
+        linger[i] = 0;
         respawnAtViewportEdge(i, pos, vel, reduceMotion, halfW, halfH, bhX, bhY);
         continue;
+      }
+
+      /* Eat stars that orbit too long in the inner band (avoids dense ring at r ≈ horizon) */
+      if (r < mouthR) {
+        linger[i] += dt;
+        const lingerLimit = LINGER_MIN_SEC + hash01(i, 50) * (LINGER_MAX_SEC - LINGER_MIN_SEC);
+        if (linger[i] >= lingerLimit) {
+          linger[i] = 0;
+          respawnAtViewportEdge(i, pos, vel, reduceMotion, halfW, halfH, bhX, bhY);
+          continue;
+        }
+      } else {
+        linger[i] = 0;
       }
 
       const invR = 1 / (r + 1e-5);
@@ -338,9 +381,10 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const swirl = swirlBase * (0.85 + 0.15 * (1 - r / R.outer));
       ax += tx * swirl;
       ay += ty * swirl;
-      /* Extra inward pull independent of swirl — breaks Kepler-ish closed orbits */
-      ax -= ux * radialSink;
-      ay -= uy * radialSink;
+      /* Extra inward pull; stronger in the mouth so orbits collapse instead of parking */
+      const mouthBoost = r < mouthR ? (reduceMotion ? 0.55 : 1.05) : 0;
+      ax -= ux * (radialSink + mouthBoost);
+      ay -= uy * (radialSink + mouthBoost);
 
       if (mouseActive) {
         const dx = px - mx;
@@ -374,33 +418,20 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
 
   return (
     <>
-      {/* Central void + thin hot ring (dark mode only reads like BH silhouette) */}
-      {darkMode ? (
-        <group position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, 0]}>
-          <mesh position={[0, 0, -0.05]} renderOrder={-2}>
-            <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.92, 64]} />
-            <meshBasicMaterial color="#020202" transparent opacity={0.99} depthWrite={false} />
-          </mesh>
-          <mesh position={[0, 0, -0.04]} renderOrder={-1}>
-            <ringGeometry args={[layoutBhAndRadii.R.horizon * 1.05, layoutBhAndRadii.R.horizon * 1.35, 48]} />
-            <meshBasicMaterial
-              color="#ff9a4d"
-              transparent
-              opacity={0.22}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </mesh>
-        </group>
-      ) : (
-        <mesh
-          position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, -0.05]}
-          renderOrder={-2}
-        >
-          <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.85, 64]} />
-          <meshBasicMaterial color="#e8e8e8" transparent opacity={0.35} depthWrite={false} />
-        </mesh>
-      )}
+      {/*
+        Match canvas exactly: tone mapping + scene fog otherwise turn #fff / #000 into muddy gray.
+        Still behind points (transparent pass draws on top).
+      */}
+      <mesh position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, -0.06]} renderOrder={-2}>
+        <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.96, 64]} />
+        <meshBasicMaterial
+          color={bgColor}
+          depthWrite={false}
+          depthTest
+          toneMapped={false}
+          fog={false}
+        />
+      </mesh>
     <points ref={pointsRef}>
       <bufferGeometry ref={geomRef}>
         <bufferAttribute attach="attributes-position" count={count} array={pos} itemSize={3} args={[pos, 3]} />
@@ -626,6 +657,7 @@ export default function ResponsiveStarField({ darkMode }: { darkMode: boolean })
           <RepulsiveStarField
             key={pointCount}
             darkMode={darkMode}
+            bgColor={bgColor}
             mouseRef={mouseRef}
             reduceMotion={reduceMotion}
             pointCount={pointCount}
