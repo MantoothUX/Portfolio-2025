@@ -51,76 +51,121 @@ export type AccretionRadii = {
   inner: number;
   outer: number;
   horizon: number;
-  spawnMin: number;
-  spawnMax: number;
   repelRadius: number;
 };
 
-function accretionRadiiForViewEdge(viewEdgeR: number): AccretionRadii {
-  const s = Math.max(viewEdgeR, 0.35) / REF_VIEW_EDGE_R;
-  return {
-    inner: 1.15 * s,
-    outer: 6.85 * s,
-    horizon: 0.42 * s,
-    spawnMin: 6.15 * s,
-    spawnMax: 7.05 * s,
-    repelRadius: 0.88 * s,
-  };
-}
+/** Black hole sits this fraction along +X from screen center → right gutter, clear of centered card */
+const BH_OFFSET_FRAC_X = 0.68;
 
-/**
- * Furthest distance from origin on z=0 still inside the perspective frustum (world units).
- * Uses the same aspect as Three’s projection (`camera.aspect`), not raw CSS pixels — R3F’s
- * `size` can disagree with `camera.aspect` briefly after DPR/layout, which shrank the sim and
- * left a tight “blob” in the center.
- */
-function getViewEdgeRadiusCam(cam: THREE.PerspectiveCamera): number {
+function getFrustumHalfExtents(cam: THREE.PerspectiveCamera): { halfW: number; halfH: number } {
   const aspect = cam.aspect > 0 && Number.isFinite(cam.aspect) ? cam.aspect : 1;
   const vFov = (cam.fov * Math.PI) / 180;
   const dist = Math.abs(cam.position.z);
   const halfH = Math.tan(vFov / 2) * dist;
   const halfW = halfH * aspect;
-  return Math.hypot(halfW, halfH);
+  return { halfW, halfH };
+}
+
+/** Max distance from (bx,by) to any corner of the z=0 view rect — scales the accretion disc from BH */
+function maxViewportRadiusFromPoint(cam: THREE.PerspectiveCamera, bx: number, by: number): number {
+  const { halfW, halfH } = getFrustumHalfExtents(cam);
+  const corners: [number, number][] = [
+    [halfW, halfH],
+    [-halfW, halfH],
+    [halfW, -halfH],
+    [-halfW, -halfH],
+  ];
+  let m = 0.35;
+  for (const [cx, cy] of corners) {
+    m = Math.max(m, Math.hypot(cx - bx, cy - by));
+  }
+  return m;
+}
+
+function accretionRadiiForBlackHole(cam: THREE.PerspectiveCamera, bhX: number, bhY: number): AccretionRadii {
+  const viewMaxR = maxViewportRadiusFromPoint(cam, bhX, bhY);
+  const s = Math.max(viewMaxR, 0.35) / REF_VIEW_EDGE_R;
+  return {
+    inner: 1.15 * s,
+    outer: 6.85 * s,
+    /* Slightly generous so swallow + respawn fires reliably every pass */
+    horizon: 0.48 * s,
+    repelRadius: 0.88 * s,
+  };
 }
 
 /**
- * Initial positions: thick annulus (accretion disc), avoiding the central void.
+ * Initial positions: annulus around the black hole center (not screen center).
  */
-function buildAccretionRingInitial(count: number, R: AccretionRadii): Float32Array {
+function buildAccretionRingInitial(
+  count: number,
+  R: AccretionRadii,
+  bhX: number,
+  bhY: number
+): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const u = hash01(i, 1);
     const v = hash01(i, 2);
     const w = hash01(i, 3);
-    /* Bias slightly toward outer radii so the disc reads edge-to-edge, not a tight inner donut */
     const t = 1 - Math.pow(1 - u, 1.35);
-    const r = R.inner + t * (R.outer - R.inner);
+    const rad = R.inner + t * (R.outer - R.inner);
     const theta = v * Math.PI * 2 + (w - 0.5) * 0.35;
-    out[i * 3] = r * Math.cos(theta);
-    out[i * 3 + 1] = r * Math.sin(theta);
+    out[i * 3] = bhX + rad * Math.cos(theta);
+    out[i * 3 + 1] = bhY + rad * Math.sin(theta);
     out[i * 3 + 2] = 0;
   }
   return out;
 }
 
-/** Respawn at outer rim (new angle + radius jitter so the stream stays organic) */
-function respawnAtEdge(
+/**
+ * After crossing the horizon, respawn on the **viewport rectangle** (page edges), then rush + swirl
+ * toward the black hole so streams stay visible across the full canvas.
+ */
+function respawnAtViewportEdge(
   i: number,
-  t: number,
   pos: Float32Array,
   vel: Float32Array,
   reduceMotion: boolean,
-  R: AccretionRadii
+  halfW: number,
+  halfH: number,
+  bhX: number,
+  bhY: number
 ) {
   const ix = i * 3;
-  const theta = hash01(i, 7) * Math.PI * 2 + t * 0.31 + hash01(i, 8) * 2.7;
-  const band = R.spawnMin + hash01(i, 9) * (R.spawnMax - R.spawnMin);
-  pos[ix] = band * Math.cos(theta);
-  pos[ix + 1] = band * Math.sin(theta);
+  const margin = 0.035 + hash01(i, 21) * 0.085;
+  const mw = halfW * (1 + margin);
+  const mh = halfH * (1 + margin);
+  const edge = Math.floor(hash01(i, 22) * 4);
+  const u = hash01(i, 23);
+  let x: number;
+  let y: number;
+  if (edge === 0) {
+    x = (u * 2 - 1) * mw;
+    y = mh;
+  } else if (edge === 1) {
+    x = mw;
+    y = (u * 2 - 1) * mh;
+  } else if (edge === 2) {
+    x = (u * 2 - 1) * mw;
+    y = -mh;
+  } else {
+    x = -mw;
+    y = (u * 2 - 1) * mh;
+  }
+  pos[ix] = x;
+  pos[ix + 1] = y;
   pos[ix + 2] = 0;
-  const spin = reduceMotion ? 0.04 : 0.12 + hash01(i, 10) * 0.2;
-  vel[ix] = -spin * band * Math.sin(theta);
-  vel[ix + 1] = spin * band * Math.cos(theta);
+
+  const rdx = bhX - x;
+  const rdy = bhY - y;
+  const rd = Math.hypot(rdx, rdy) + 1e-5;
+  const spin = reduceMotion ? 0.08 : 0.22 + hash01(i, 10) * 0.4;
+  const rush = reduceMotion ? 0.65 : 1.35 + hash01(i, 24) * 0.45;
+  const tx = -rdy / rd;
+  const ty = rdx / rd;
+  vel[ix] = (rdx / rd) * rush + tx * spin;
+  vel[ix + 1] = (rdy / rd) * rush + ty * spin;
   vel[ix + 2] = 0;
 }
 
@@ -166,7 +211,12 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
   const camAspect = (camera as THREE.PerspectiveCamera).aspect;
   const pointsRef = useRef<THREE.Points>(null);
   const geomRef = useRef<THREE.BufferGeometry>(null);
-  const radiiRef = useRef<AccretionRadii>(accretionRadiiForViewEdge(REF_VIEW_EDGE_R));
+  const radiiRef = useRef<AccretionRadii>({
+    inner: 1.15,
+    outer: 6.85,
+    horizon: 0.48,
+    repelRadius: 0.88,
+  });
 
   const spriteMap = useMemo(() => createGalaxyPointSpriteTexture(256), []);
   useEffect(() => {
@@ -175,39 +225,61 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     };
   }, [spriteMap]);
 
-  const layoutRadii = useMemo(() => {
+  const layoutBhAndRadii = useMemo(() => {
     const cam = camera as THREE.PerspectiveCamera;
     if (!cam?.isPerspectiveCamera) {
-      return accretionRadiiForViewEdge(REF_VIEW_EDGE_R);
+      const bhX = REF_VIEW_EDGE_R * BH_OFFSET_FRAC_X * 0.5;
+      return {
+        bh: { x: bhX, y: 0 },
+        R: {
+          inner: 1.15,
+          outer: 6.85,
+          horizon: 0.48,
+          repelRadius: 0.88,
+        } satisfies AccretionRadii,
+      };
     }
-    return accretionRadiiForViewEdge(getViewEdgeRadiusCam(cam));
+    const { halfW } = getFrustumHalfExtents(cam);
+    const bhX = halfW * BH_OFFSET_FRAC_X;
+    const bhY = 0;
+    return {
+      bh: { x: bhX, y: bhY },
+      R: accretionRadiiForBlackHole(cam, bhX, bhY),
+    };
   }, [camera, camAspect]);
 
   const { pos, vel, count } = useMemo(() => {
-    const posArr = buildAccretionRingInitial(pointCount, layoutRadii);
+    const { bh, R } = layoutBhAndRadii;
+    const posArr = buildAccretionRingInitial(pointCount, R, bh.x, bh.y);
     const velArr = new Float32Array(pointCount * 3);
     for (let i = 0; i < pointCount; i++) {
       const ix = i * 3;
       const px = posArr[ix];
       const py = posArr[ix + 1];
+      const rx = px - bh.x;
+      const ry = py - bh.y;
       const spin = 0.15 + hash01(i, 11) * 0.2;
-      velArr[ix] = -spin * py;
-      velArr[ix + 1] = spin * px;
+      velArr[ix] = -spin * ry;
+      velArr[ix + 1] = spin * rx;
       velArr[ix + 2] = 0;
     }
     return { pos: posArr, vel: velArr, count: pointCount };
-  }, [pointCount, layoutRadii]);
+  }, [pointCount, layoutBhAndRadii]);
 
   /** Accretion-disc warm glow (dark) / deep teal (light) */
   const pointColor = darkMode ? "#ffbd7a" : "#0d3d4a";
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const t = state.clock.elapsedTime;
 
     const cam = camera as THREE.PerspectiveCamera;
+    const { halfW, halfH } = cam?.isPerspectiveCamera
+      ? getFrustumHalfExtents(cam)
+      : { halfW: 3.31, halfH: 3.31 };
+    const bhX = halfW * BH_OFFSET_FRAC_X;
+    const bhY = 0;
     if (cam?.isPerspectiveCamera) {
-      radiiRef.current = accretionRadiiForViewEdge(getViewEdgeRadiusCam(cam));
+      radiiRef.current = accretionRadiiForBlackHole(cam, bhX, bhY);
     }
     const R = radiiRef.current;
 
@@ -244,23 +316,25 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
       const ix = i * 3;
       let px = pos[ix];
       let py = pos[ix + 1];
-      const r = Math.hypot(px, py);
+      const dx = px - bhX;
+      const dy = py - bhY;
+      const r = Math.hypot(dx, dy);
 
       if (r < R.horizon) {
-        respawnAtEdge(i, t, pos, vel, reduceMotion, R);
+        respawnAtViewportEdge(i, pos, vel, reduceMotion, halfW, halfH, bhX, bhY);
         continue;
       }
 
       const invR = 1 / (r + 1e-5);
-      const ux = -px * invR;
-      const uy = -py * invR;
+      const ux = -dx * invR;
+      const uy = -dy * invR;
       /** Stronger inward pull when farther out (viscous disc-ish) */
       const inward = inwardBase * (0.55 + 0.45 * Math.min(r / R.outer, 1));
       let ax = ux * inward;
       let ay = uy * inward;
-      /** Kepler-ish swirl: tangential boost falls off slowly with r */
-      const tx = -py * invR;
-      const ty = px * invR;
+      /** Kepler-ish swirl around BH */
+      const tx = -dy * invR;
+      const ty = dx * invR;
       const swirl = swirlBase * (0.85 + 0.15 * (1 - r / R.outer));
       ax += tx * swirl;
       ay += ty * swirl;
@@ -302,13 +376,13 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
     <>
       {/* Central void + thin hot ring (dark mode only reads like BH silhouette) */}
       {darkMode ? (
-        <>
+        <group position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, 0]}>
           <mesh position={[0, 0, -0.05]} renderOrder={-2}>
-            <circleGeometry args={[layoutRadii.horizon * 0.92, 64]} />
+            <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.92, 64]} />
             <meshBasicMaterial color="#020202" transparent opacity={0.99} depthWrite={false} />
           </mesh>
           <mesh position={[0, 0, -0.04]} renderOrder={-1}>
-            <ringGeometry args={[layoutRadii.horizon * 1.05, layoutRadii.horizon * 1.35, 48]} />
+            <ringGeometry args={[layoutBhAndRadii.R.horizon * 1.05, layoutBhAndRadii.R.horizon * 1.35, 48]} />
             <meshBasicMaterial
               color="#ff9a4d"
               transparent
@@ -317,10 +391,13 @@ function RepulsiveStarField({ darkMode, mouseRef, reduceMotion, pointCount }: Re
               blending={THREE.AdditiveBlending}
             />
           </mesh>
-        </>
+        </group>
       ) : (
-        <mesh position={[0, 0, -0.05]} renderOrder={-2}>
-          <circleGeometry args={[layoutRadii.horizon * 0.85, 64]} />
+        <mesh
+          position={[layoutBhAndRadii.bh.x, layoutBhAndRadii.bh.y, -0.05]}
+          renderOrder={-2}
+        >
+          <circleGeometry args={[layoutBhAndRadii.R.horizon * 0.85, 64]} />
           <meshBasicMaterial color="#e8e8e8" transparent opacity={0.35} depthWrite={false} />
         </mesh>
       )}
