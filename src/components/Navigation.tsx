@@ -8,7 +8,7 @@ import { useDarkMode } from '../contexts/DarkModeContext';
 export const Navigation = () => {
   const location = useLocation();
   const { darkMode, toggleDarkMode } = useDarkMode();
-  const isWork = location.pathname === '/' || location.pathname === '/work';
+  const isWork = location.pathname === '/' || location.pathname.startsWith('/work');
   const isAbout = location.pathname === '/about';
   const isPrototypes = location.pathname.startsWith('/prototypes');
   
@@ -166,7 +166,7 @@ export const Navigation = () => {
 
   return (
     <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
-      <div className="bg-white/70 dark:bg-zinc-900/70 backdrop-blur-xl border border-green-200 dark:border-green-900/50 rounded-full shadow-lg shadow-green-500/10 dark:shadow-green-500/20 relative" ref={navRef}>
+      <div className="bg-white/70 dark:bg-zinc-900/70 backdrop-blur-xl border border-(--edge) rounded-full shadow-lg shadow-black/5 dark:shadow-black/40 relative" ref={navRef}>
         {/* Liquid background indicator */}
         {activeIndicator.width > 0 && (
           <motion.div
@@ -221,7 +221,7 @@ export const Navigation = () => {
             <Code className="w-4 h-4" style={{ display: "none" }} />
             Prototypes
           </Link>
-          <div className="w-px h-6 bg-green-200 dark:bg-green-900/50 mx-1" />
+          <div className="w-px h-6 bg-(--edge) mx-1" />
           <button onClick={toggleDarkMode} className="p-2 rounded-full text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors" style={{ fontFamily: "'balto', sans-serif" }} aria-label="Toggle dark mode">
             {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>

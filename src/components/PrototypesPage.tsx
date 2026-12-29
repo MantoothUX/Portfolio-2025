@@ -15,7 +15,7 @@ function PrototypesStarFieldBackdrop({ darkMode }: { darkMode: boolean }) {
       fallback={
         <div
           className="fixed inset-0 overflow-hidden z-0 pointer-events-none"
-          style={{ background: darkMode ? '#000' : '#fff' }}
+          style={{ background: 'var(--grain) var(--paper)' }}
         />
       }
     >
@@ -91,7 +91,7 @@ const PasswordModal = ({
         className="relative w-full max-w-md bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4" style={{ fontFamily: "'balto', sans-serif", fontWeight: 500 }}>
+        <h2 className="type-heading mb-4">
           Password Required
         </h2>
         <form onSubmit={handleSubmit}>
@@ -218,7 +218,7 @@ export default function PrototypesPage() {
         }}
         className="min-h-screen pb-24 transition-colors duration-300 relative"
       >
-        {/* Spinning Globe Background */}
+        {/* Star field background */}
         <PrototypesStarFieldBackdrop darkMode={darkMode} />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 lg:px-12 py-12 relative z-10">
@@ -229,17 +229,12 @@ export default function PrototypesPage() {
               transition={{ duration: 0.5 }}
               className="mb-12"
             >
-              <h1 className="mb-4 leading-tight" style={{
-                color: darkMode ? "#7bf1a8" : "#13531C",
-                fontFamily: "'Instrument Serif', serif",
-                fontWeight: 400,
-                fontSize: 'clamp(2.5rem, 5vw, 5rem)' // Responsive: 40px on small, 80px on large
-              }}>
+              <h1 className="type-display mb-4">
                 Prototypes
               </h1>
             </motion.div>
 
-            {/* Projects List Container — glass so accretion field shows through */}
+            {/* Projects List Container — glass so the star field shows through */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -275,7 +270,7 @@ export default function PrototypesPage() {
                     style={{ fontFamily: "'balto', sans-serif", fontWeight: 500, fontSize: '16px' }}
                   >
                     <Folder className="w-4 h-4 sm:w-5 sm:h-5 text-green-600 dark:text-green-400 flex-shrink-0" />
-                    <span className="text-gray-900 dark:text-white text-sm sm:text-base md:text-lg">{category.name}</span>
+                    <span className="text-(--ink)">{category.name}</span>
                   </button>
                   <div className="ml-6 sm:ml-8 space-y-1.5 sm:space-y-2">
                     {category.items.map((item) => (
@@ -286,7 +281,7 @@ export default function PrototypesPage() {
                         whileHover={{ x: 4 }}
                       >
                         <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 dark:text-gray-500 group-hover:text-green-600 dark:group-hover:text-green-400 transition-colors flex-shrink-0" />
-                        <span className="text-gray-700 dark:text-gray-200 flex-1 text-sm sm:text-base flex items-center gap-2" style={{ fontFamily: "'balto', sans-serif" }}>
+                        <span className="text-gray-700 dark:text-gray-200 type-body flex-1 flex items-center gap-2">
                           {item.title}
                           {item.slug === "order-printer" && (
                             <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 dark:text-gray-500 flex-shrink-0" />
@@ -296,7 +291,7 @@ export default function PrototypesPage() {
                         {item.password && (
                           <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 dark:text-gray-500 flex-shrink-0" />
                         )}
-                        <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex-shrink-0" style={{ fontFamily: "'balto', sans-serif" }}>
+                        <span className="type-label text-(--soft) flex-shrink-0">
                           ({item.iterations} {item.iterations === 1 ? 'iteration' : 'iterations'})
                         </span>
                       </motion.button>
@@ -352,7 +347,7 @@ const PrototypeViewer = ({ slug, prototype, darkMode, onToggleDarkMode }: { slug
         <PrototypesStarFieldBackdrop darkMode={darkMode} />
         <div className="relative z-10 flex items-center justify-center min-h-screen">
           <div className="text-center p-8">
-            <p className="text-gray-600 dark:text-gray-400 mb-4" style={{ fontFamily: "'balto', sans-serif", fontSize: '18px' }}>
+            <p className="text-gray-600 dark:text-gray-400 mb-4" style={{ fontFamily: "'balto', sans-serif", fontSize: '16px' }}>
               Prototype "{slug}" is not yet migrated. Coming soon!
             </p>
             <button
@@ -371,10 +366,10 @@ const PrototypeViewer = ({ slug, prototype, darkMode, onToggleDarkMode }: { slug
   // For prototypes, use standard layout
   return (
     <div className="min-h-screen transition-colors duration-300 relative">
-      {/* Spinning Globe Background */}
+      {/* Star field background */}
       <PrototypesStarFieldBackdrop darkMode={darkMode} />
 
-      <div className="sticky top-0 z-10 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm border-b border-gray-200 dark:border-zinc-800 px-6 py-4">
+      <div className="sticky top-0 z-10 bg-(--paper)/95 backdrop-blur-sm border-b border-(--edge) px-6 py-4">
         <button
           onClick={() => navigate('/prototypes')}
           className="text-green-600 dark:text-green-400 hover:underline"

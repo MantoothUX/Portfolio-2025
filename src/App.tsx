@@ -56,6 +56,7 @@ function AppWithRoutes() {
           <Routes location={location} key={location.pathname}>
             <Route path="/" element={<Navigate to="/work" replace />} />
             <Route path="/work" element={<PortfolioWebsite />} />
+            <Route path="/work/:slug" element={<PortfolioWebsite />} />
             <Route path="/about" element={<PortfolioWebsite />} />
             <Route path="/prototypes" element={<PrototypesPage />} />
             <Route path="/prototypes/:slug" element={<PrototypesPage />} />

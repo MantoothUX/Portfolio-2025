@@ -1,0 +1,40 @@
+/* Process cards on the About page. Shared colors live in index.css. */
+.pc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 32rem; }
+.pc-row { width: 100%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; text-align: left; cursor: pointer; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); color: var(--ink); transition: background-color 150ms ease-out; }
+.pc-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pc-icon { display: grid; place-items: center; width: fit-content; padding: 10px; border-radius: 10px; background: var(--plate); color: var(--brand); }
+.pc-icon-large { padding: 12px; border-radius: 12px; }
+@media (hover: hover) and (pointer: fine) { .pc-row:hover { background: var(--plate); } }
+
+/* Open cards */
+body:has(.pc-open[open]) { overflow: hidden; }
+.pc-open { --card: min(448px, 100vw - 56px); width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: var(--type-body); overflow: hidden; }
+.pc-open[open] { display: grid; align-content: safe center; grid-template-rows: minmax(0, auto) auto; gap: 20px; }
+.pc-open::backdrop { background: rgb(0 0 0 / 0.5); animation: pc-fade 200ms ease-out; }
+.pc-track { list-style: none; margin: 0; display: flex; gap: 16px; padding: 24px calc(50vw - var(--card) / 2) 32px; overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; cursor: grab; }
+.pc-track::-webkit-scrollbar { display: none; }
+.pc-track[data-dragging] { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.pc-track > li { flex: 0 0 var(--card); display: flex; scroll-snap-align: center; scroll-snap-stop: always; filter: brightness(0.7); transition: filter 200ms ease-out; }
+.pc-track > li[data-active] { filter: none; }
+.pc-track > li:not([data-active]) .pc-sheet { cursor: pointer; }
+.pc-track > li:not([data-active]) .pc-round { visibility: hidden; }
+.pc-sheet { width: 100%; max-height: calc(100dvh - 160px); overflow-y: auto; padding: 20px 20px 24px; border-radius: 16px; background: var(--paper); box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.3); animation: pc-in 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+.dark .pc-sheet { background: #1c1b18; box-shadow: 0 0 0 1px var(--edge), 0 25px 50px -12px rgb(0 0 0 / 0.6); }
+.pc-sheet-top { display: flex; align-items: flex-start; justify-content: space-between; margin-right: -8px; }
+.pc-title { margin: 16px 0 20px; font: var(--type-heading); }
+.pc-text { color: var(--soft); white-space: pre-line; }
+.pc-methods { list-style: none; margin: 24px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-methods li { padding: 6px 12px; border-radius: 999px; background: var(--plate); color: var(--soft); font: var(--type-label); }
+.pc-round { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--brand); cursor: pointer; transition: background-color 150ms ease-out, opacity 150ms ease-out; }
+.pc-round:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .pc-round:not(:disabled):hover { background: var(--plate); } }
+.pc-controls { display: flex; justify-content: center; gap: 12px; }
+.pc-controls .pc-round { background: var(--paper); }
+.pc-controls .pc-round:disabled { opacity: 0.45; cursor: default; }
+@media (min-width: 640px) { .pc-sheet { padding: 24px 24px 28px; } }
+@keyframes pc-fade { from { opacity: 0; } }
+@keyframes pc-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .pc-sheet, .pc-open::backdrop { animation: none; } }
+/* Process cards are lighter than the page in dark mode, so its fills need to be lighter too. */
+.dark .pc-open, .dark .pc-list { --plate: #2d2b27; }
+.dark .pc-controls .pc-round { background: #2d2b27; }

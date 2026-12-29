@@ -9,8 +9,8 @@
 
 #### Primary Fonts (Loaded via HTML)
 - **Balto** (Adobe Typekit): `'balto', sans-serif`
-  - Used for: Subtitle text
-  - Weight: 300 (Light)
+  - Used for: All text that isn't a title
+  - Weights: 400, and 500 for emphasis (500 shows as 400 until Medium is added to the Adobe Fonts kit)
   - Loaded via: `<link rel="stylesheet" href="https://use.typekit.net/tjw3qnb.css">`
 
 - **Instrument Serif**: `'Instrument Serif', serif`
@@ -31,35 +31,18 @@
 - **Monospace**: `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace`
   - Used for: Code elements (if any)
 
-### Font Sizes
+### Type Styles
 
-| Class | Size (rem) | Size (px) | Usage |
-|-------|------------|-----------|-------|
-| `text-xs` | 0.75rem | 12px | Tags, badges, small labels |
-| `text-sm` | 0.875rem | 14px | Navigation links, project card descriptions, modal metadata |
-| `text-base` | 1rem | 16px | Project card titles, skills list items, default body text |
-| `text-lg` | 1.125rem | 18px | Project modal descriptions |
-| `text-xl` | 1.25rem | 20px | Previously used for subtitle |
-| `text-2xl` | 1.5rem | 24px | Section headings (Overview, Challenges, Solution, etc.) |
-| `text-3xl` | 1.875rem | 30px | **Subtitle (current)** |
-| `text-4xl` | 2.25rem | 36px | Project modal titles (responsive - medium screens) |
-| `text-5xl` | 3rem | 48px | Project modal titles (responsive - large screens) |
+One style per job, defined in `src/index.css`. Use the class, or `font: var(--type-…)` in CSS. Don't set one-off sizes.
 
-### Responsive Font Sizes
-
-- **Hero Title**: `clamp(2.5rem, 5vw, 5rem)` 
-  - Responsive: 40px on small screens → 80px on large screens
-  - Font: Instrument Serif, weight 400
-
-- **About Page Headline**: `clamp(2.5rem, 5vw, 5rem)`
-  - Same responsive scaling as hero title
-
-- **Typing Footer Text**: `clamp(1rem, 2vw, 1.5rem)`
-  - Responsive: 16px on small screens → 24px on large screens
-  - Font: Instrument Serif
-
-- **Project Modal Title**: `text-3xl sm:text-4xl md:text-5xl`
-  - 30px → 36px → 48px based on breakpoint
+| Style | Desktop | Phone | Font | Used for |
+|-------|---------|-------|------|----------|
+| `type-display` | 72px | 40px | Instrument Serif | Page titles |
+| `type-heading` | 32px | 28px | Instrument Serif | Section headings, project titles |
+| `type-row` | 24px | 20px | Instrument Serif | Titles in lists, typing line |
+| `type-intro` | 24px | 20px | Balto | The line under a page title |
+| `type-body` | 16px | 16px | Balto | Everything you read or press (500 weight for emphasis) |
+| `type-label` | 14px | 14px | Balto | Dates, labels, counts |
 
 ---
 
