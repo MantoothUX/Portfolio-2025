@@ -167,7 +167,7 @@ function OpenCards({ start, onClose }: { start: number; onClose: () => void }) {
             <li key={card.id} data-active={i === active || undefined} aria-hidden={i !== active || undefined}>
               <div className="pc-sheet">
                 <div className="pc-sheet-top">
-                  <span className="pc-icon pc-icon-large"><Icon className="w-8 h-8" strokeWidth={1.5} /></span>
+                  <span className="pc-icon"><Icon className="w-8 h-8" strokeWidth={1.5} /></span>
                   <button type="button" className="pc-round" aria-label="Close" tabIndex={i === active ? 0 : -1} onClick={() => dialog.current?.close()}><X size={20} /></button>
                 </div>
                 <h3 className="pc-title">{titleOf(card)}</h3>
