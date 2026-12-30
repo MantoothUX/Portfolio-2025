@@ -152,19 +152,70 @@ body {
   --sidebar-primary-foreground: hsl(212 24% 14%);
 }
 
+/* Type: one style per job. Titles use Instrument Serif, everything else uses Balto. */
+:root {
+  --type-display: 400 2.5rem/1.1 'Instrument Serif', serif; /* page titles */
+  --type-heading: 400 1.75rem/1.1 'Instrument Serif', serif; /* section headings and project titles */
+  --type-row: 400 1.25rem/1.2 'Instrument Serif', serif; /* titles in lists, and the typing line */
+  --type-intro: 400 1.25rem/1.4 'balto', sans-serif; /* the line under a page title */
+  --type-body: 400 1rem/1.5 'balto', sans-serif; /* everything you read or press */
+  --type-label: 400 0.875rem/1.5 'balto', sans-serif; /* dates, labels and counts */
+}
+
+@media (min-width: 768px) {
+  :root {
+    --type-display: 400 4.5rem/1.1 'Instrument Serif', serif;
+    --type-heading: 400 2rem/1.1 'Instrument Serif', serif;
+    --type-row: 400 1.5rem/1.2 'Instrument Serif', serif;
+    --type-intro: 400 1.5rem/1.4 'balto', sans-serif;
+  }
+}
+
+.type-display { font: var(--type-display); color: var(--brand); }
+.type-heading { font: var(--type-heading); color: var(--brand); }
+.type-row { font: var(--type-row); }
+.type-intro { font: var(--type-intro); color: var(--soft); }
+.type-body { font: var(--type-body); }
+.type-label { font: var(--type-label); }
+
+/* Site colors: a warm off-white and one set of lines, shared by the nav, filters, cards and images. */
+:root {
+  --paper: #fcf9f3;
+  --raised: color-mix(in srgb, var(--paper) 40%, #fff); /* filters and cards */
+  --ink: #17211a;
+  --soft: #46524a;
+  --brand: #13531c;
+  --link: #166534;
+  --line: color-mix(in srgb, #13531c 45%, var(--paper)); /* dividers */
+  --edge: color-mix(in srgb, #5c4a2e 20%, var(--paper)); /* outlines */
+  --plate: color-mix(in srgb, #5c4a2e 7%, var(--paper)); /* quiet fills */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .3 0 0 0 0 .14 0.2 0 0 0 -0.092'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.dark {
+  --paper: #0c0b09;
+  --raised: color-mix(in srgb, #fff3dc 7%, var(--paper));
+  --ink: #f7f5f0;
+  --soft: #b9b6ae;
+  --brand: #7bf1a8;
+  --link: #86efac;
+  --line: color-mix(in srgb, #7bf1a8 32%, var(--paper));
+  --edge: color-mix(in srgb, #fff3dc 16%, var(--paper));
+  --plate: color-mix(in srgb, #fff3dc 7%, var(--paper));
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .85 0.12 0 0 0 -0.0552'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background-color: var(--paper);
   }
   /* Apply background to html for overscroll areas - matches container background */
   html {
-    background-color: #ffffff;
-  }
-  html.dark {
-    background-color: #18181b; /* zinc-950 */
+    background-color: var(--paper);
   }
   html,
   body,

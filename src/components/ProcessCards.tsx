@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useRef, useLayoutEffect, type KeyboardEvent, type PointerEvent } from 'react';
 import { 
   Search, 
   FileText, 
@@ -10,8 +9,12 @@ import {
   SlidersHorizontal, 
   Wrench, 
   Megaphone,
+  ChevronLeft,
+  ChevronRight,
   X
 } from 'lucide-react';
+import { useSnapTrack } from '../hooks/use-snap-track';
+import './process-cards.css';
 
 // Process card data with front and back content
 const processCards = [
@@ -87,327 +90,126 @@ const processCards = [
   }
 ];
 
-interface ProcessCardProps {
-  card: typeof processCards[0];
-  onClick: () => void;
-  darkMode: boolean;
-}
+const titleOf = (card: typeof processCards[0]) => (Array.isArray(card.title) ? card.title.join(' ') : card.title);
 
-function ProcessCard({ card, onClick, darkMode }: ProcessCardProps) {
-  const Icon = card.icon;
-  const titleLines = Array.isArray(card.title) ? card.title : [card.title];
-  
-  return (
-    <motion.div
-      className={`
-        relative flex flex-col gap-4 sm:gap-5 h-[200px] sm:h-[220px] md:h-[240px] w-[180px] sm:w-[200px] md:w-[220px] 
-        px-4 sm:px-5 py-4 sm:py-5 cursor-pointer shrink-0 overflow-hidden
-        border shadow-sm transition-shadow duration-300 card-shimmer
-        ${darkMode 
-          ? 'bg-zinc-900 border-zinc-800/80 shadow-black/20' 
-          : 'bg-white border-gray-200/80 shadow-gray-500/5'
-        }
-      `}
-      style={{ borderRadius: '12px', borderWidth: '1.5px' }}
-      whileHover={{ 
-        scale: 1.04,
-        transition: { type: 'spring', stiffness: 400, damping: 15 }
-      }}
-      whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-    >
-      {/* Icon container */}
-      <div className={`
-        flex items-center justify-center p-2.5 rounded-[10px] w-fit
-        ${darkMode ? 'bg-zinc-800' : 'bg-gray-100'}
-      `}>
-        <Icon 
-          className={`w-5 h-5 sm:w-6 sm:h-6 ${darkMode ? 'text-green-400' : 'text-[#13531C]'}`} 
-          strokeWidth={1.5}
-        />
-      </div>
-      
-      {/* Title */}
-      <div 
-        className={`
-          text-xl sm:text-2xl leading-[1.1]
-          ${darkMode ? 'text-white' : 'text-gray-900'}
-        `}
-        style={{ fontFamily: "'Instrument Serif', serif" }}
-      >
-        {titleLines.map((line, index) => (
-          <p key={index} className="mb-0">{line}</p>
-        ))}
-      </div>
-    </motion.div>
-  );
-}
+/**
+ * The open cards: one row that snaps to a card at a time, with the neighbors showing at the edges.
+ * Move with a touch or trackpad swipe, a mouse drag, the arrow buttons or the arrow keys.
+ */
+function OpenCards({ start, onClose }: { start: number; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { track, active, onScroll, go } = useSnapTrack(processCards.length, start);
+  const mouse = useRef({ down: false, x: 0, left: 0, from: 0, moved: false });
 
-interface CardModalProps {
-  card: typeof processCards[0];
-  isOpen: boolean;
-  onClose: () => void;
-  darkMode: boolean;
-}
+  useLayoutEffect(() => {
+    if (!dialog.current!.open) dialog.current!.showModal();
+    go(start, true);
+    // Only when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-function CardModal({ card, isOpen, onClose, darkMode }: CardModalProps) {
-  const Icon = card.icon;
-  const titleLines = Array.isArray(card.title) ? card.title : [card.title];
-  
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            className="fixed inset-0 bg-black/50 z-50"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
-          
-          {/* Modal - Scale and morph animation */}
-          <motion.div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
-          >
-            <motion.div
-              className={`
-                relative w-full max-w-md pointer-events-auto
-                rounded-[12px] overflow-hidden
-                ${darkMode 
-                  ? 'bg-gray-800 shadow-[0px_25px_50px_-12px_rgba(0,0,0,0.5)]' 
-                  : 'bg-white shadow-[0px_25px_50px_-12px_rgba(0,0,0,0.25)]'
-                }
-              `}
-              initial={{ 
-                scale: 0.6,
-                opacity: 0,
-                y: 20
-              }}
-              animate={{ 
-                scale: 1, 
-                opacity: 1,
-                y: 0,
-                transition: {
-                  type: 'spring',
-                  stiffness: 300,
-                  damping: 25,
-                  mass: 0.8
-                }
-              }}
-              exit={{ 
-                scale: 0.9, 
-                opacity: 0,
-                y: 10,
-                transition: { 
-                  duration: 0.2,
-                  ease: 'easeOut'
-                }
-              }}
-            >
-              {/* Close button */}
-              <motion.button
-                className={`
-                  absolute top-4 right-4 p-2 rounded-full z-10
-                  ${darkMode 
-                    ? 'bg-gray-700 text-gray-200 hover:bg-gray-600' 
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }
-                `}
-                onClick={onClose}
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
-              >
-                <X className="w-5 h-5" />
-              </motion.button>
-              
-              {/* Modal content */}
-              <motion.div 
-                className="p-5 sm:p-6"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ 
-                  opacity: 1, 
-                  y: 0,
-                  transition: { delay: 0.1, duration: 0.3 }
-                }}
-              >
-                {/* Icon and title header - stacked vertically like the cards */}
-                <div className="flex flex-col gap-4 mb-6">
-                  <motion.div 
-                    className={`
-                      flex items-center justify-center p-3 rounded-[12px] w-fit
-                      ${darkMode ? 'bg-gray-700' : 'bg-[#f4f4f4]'}
-                    `}
-                    initial={{ scale: 0.8 }}
-                    animate={{ 
-                      scale: 1,
-                      transition: { delay: 0.15, type: 'spring', stiffness: 400 }
-                    }}
-                  >
-                    <Icon 
-                      className={`w-8 h-8 ${darkMode ? 'text-green-400' : 'text-[#13531C]'}`} 
-                      strokeWidth={1.5}
-                    />
-                  </motion.div>
-                  <div 
-                    className={`text-2xl sm:text-3xl leading-tight ${darkMode ? 'text-white' : 'text-black'}`}
-                    style={{ fontFamily: "'Instrument Serif', serif" }}
-                  >
-                    {titleLines.join(' ')}
-                  </div>
-                </div>
-                
-                {/* Description */}
-                <motion.p 
-                  className={`leading-relaxed mb-6 whitespace-pre-line ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}
-                  style={{ fontFamily: "'balto', sans-serif", fontSize: '16px' }}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ 
-                    opacity: 1, 
-                    y: 0,
-                    transition: { delay: 0.2, duration: 0.3 }
-                  }}
-                >
-                  {card.backContent.description}
-                </motion.p>
-                
-                {/* Methods */}
-                <motion.div
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ 
-                    opacity: 1, 
-                    y: 0,
-                    transition: { delay: 0.25, duration: 0.3 }
-                  }}
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {card.backContent.methods.map((method, index) => (
-                      <motion.span
-                        key={index}
-                        className={`
-                          px-3 py-1.5 rounded-full
-                          ${darkMode 
-                            ? 'bg-gray-700 text-gray-300' 
-                            : 'bg-gray-100 text-gray-700'
-                          }
-                        `}
-                        style={{ fontFamily: "'balto', sans-serif", fontSize: '14px' }}
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ 
-                          opacity: 1, 
-                          scale: 1,
-                          transition: { delay: 0.3 + index * 0.05 }
-                        }}
-                      >
-                        {method}
-                      </motion.span>
-                    ))}
-                  </div>
-                </motion.div>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
-  );
-}
-
-interface ProcessCardsProps {
-  darkMode: boolean;
-}
-
-export function ProcessCards({ darkMode }: ProcessCardsProps) {
-  const [selectedCard, setSelectedCard] = useState<typeof processCards[0] | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef({ isDown: false, startX: 0, scrollLeft: 0 });
-  
-  // Mouse drag handlers for click-and-drag scrolling
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!containerRef.current) return;
-    dragState.current = {
-      isDown: true,
-      startX: e.pageX - containerRef.current.offsetLeft,
-      scrollLeft: containerRef.current.scrollLeft
-    };
-    setIsDragging(false);
-  };
-  
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!dragState.current.isDown || !containerRef.current) return;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const x = e.pageX - containerRef.current.offsetLeft;
-    const walk = (x - dragState.current.startX) * 1.5; // Scroll speed multiplier
-    containerRef.current.scrollLeft = dragState.current.scrollLeft - walk;
-    
-    // Mark as dragging if moved more than 5px (to prevent accidental clicks)
-    if (Math.abs(walk) > 5) {
-      setIsDragging(true);
+    go(active + (e.key === 'ArrowRight' ? 1 : -1));
+  };
+
+  // Touch and trackpads scroll the row themselves. A mouse can't, so dragging is added for it.
+  const onPointerDown = (e: PointerEvent) => {
+    mouse.current.moved = false;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    mouse.current = { down: true, x: e.clientX, left: track.current!.scrollLeft, from: active, moved: false };
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    const m = mouse.current;
+    if (!m.down) return;
+    const by = e.clientX - m.x;
+    if (!m.moved && Math.abs(by) < 6) return;
+    if (!m.moved) {
+      m.moved = true;
+      track.current!.setPointerCapture(e.pointerId);
+      track.current!.dataset.dragging = '';
     }
+    track.current!.scrollLeft = m.left - by;
   };
-  
-  const handleMouseUp = () => {
-    dragState.current.isDown = false;
-    // Small delay before resetting isDragging to prevent card click
-    setTimeout(() => setIsDragging(false), 100);
+  const onPointerUp = (e: PointerEvent) => {
+    const m = mouse.current;
+    if (!m.down) return;
+    m.down = false;
+    if (!m.moved) return;
+    const by = e.clientX - m.x;
+    go(Math.abs(by) > 60 ? m.from + (by < 0 ? 1 : -1) : m.from);
+    // Snapping comes back once the row has settled, so it doesn't jump.
+    setTimeout(() => { if (track.current && !m.down) delete track.current.dataset.dragging; }, 500);
   };
-  
-  const handleMouseLeave = () => {
-    dragState.current.isDown = false;
-  };
-  
+
   return (
-    <div className="my-12">
-      <h2 
-        className={`text-2xl mb-2 ${darkMode ? 'text-white' : 'text-gray-900'}`}
-        style={{ fontFamily: "'Instrument Serif', serif", fontWeight: 400 }}
+    <dialog ref={dialog} className="pc-open" aria-label="Process" onClose={onClose} onKeyDown={onKeyDown}>
+      <ul
+        className="pc-track"
+        ref={track}
+        onScroll={onScroll}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClick={(e) => {
+          if (mouse.current.moved) return; // That was a drag
+          const slide = (e.target as HTMLElement).closest('li');
+          const onCard = (e.target as HTMLElement).closest('.pc-sheet');
+          if (!onCard) dialog.current?.close();
+          else if (slide) go([...track.current!.children].indexOf(slide));
+        }}
       >
-        Process
-      </h2>
-      
-      {/* Scrollable container with drag support */}
-      <div 
-        ref={containerRef}
-        className="relative overflow-x-auto overflow-y-hidden scrollbar-hide cursor-grab active:cursor-grabbing"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseLeave}
-      >
-        {/* Subtle right edge gradient to hint at more content */}
-        <div 
-          className={`
-            absolute right-0 top-0 bottom-0 w-8 sm:w-12 z-10 pointer-events-none
-            ${darkMode 
-              ? 'bg-gradient-to-l from-[#1a1a2e]/40 to-transparent' 
-              : 'bg-gradient-to-l from-white/50 to-transparent'
-            }
-          `} 
-        />
-        
-        {/* Scrollable cards */}
-        <div className="flex gap-4 sm:gap-5 md:gap-6 py-4 pl-1 w-fit">
-          {processCards.map((card) => (
-            <ProcessCard
-              key={card.id}
-              card={card}
-              onClick={() => !isDragging && setSelectedCard(card)}
-              darkMode={darkMode}
-            />
-          ))}
-        </div>
+        {processCards.map((card, i) => {
+          const Icon = card.icon;
+          return (
+            <li key={card.id} data-active={i === active || undefined} aria-hidden={i !== active || undefined}>
+              <div className="pc-sheet">
+                <div className="pc-sheet-top">
+                  <span className="pc-icon pc-icon-large"><Icon className="w-8 h-8" strokeWidth={1.5} /></span>
+                  <button type="button" className="pc-round" aria-label="Close" tabIndex={i === active ? 0 : -1} onClick={() => dialog.current?.close()}><X size={20} /></button>
+                </div>
+                <h3 className="pc-title">{titleOf(card)}</h3>
+                <p className="pc-text">{card.backContent.description}</p>
+                <ul className="pc-methods">
+                  {card.backContent.methods.map((method) => <li key={method}>{method}</li>)}
+                </ul>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="pc-controls">
+        <button type="button" className="pc-round" aria-label="Previous card" disabled={active === 0} onClick={() => go(active - 1)}><ChevronLeft size={22} /></button>
+        <button type="button" className="pc-round" aria-label="Next card" disabled={active === processCards.length - 1} onClick={() => go(active + 1)}><ChevronRight size={22} /></button>
       </div>
-      
-      {/* Modal */}
-      <CardModal
-        card={selectedCard || processCards[0]}
-        isOpen={selectedCard !== null}
-        onClose={() => setSelectedCard(null)}
-        darkMode={darkMode}
-      />
-    </div>
+      <p className="sr-only" aria-live="polite">{titleOf(processCards[active])}, {active + 1} of {processCards.length}</p>
+    </dialog>
+  );
+}
+
+export function ProcessCards() {
+  const [opened, setOpened] = useState<number | null>(null);
+
+  return (
+    <section className="pg-section">
+      <h2>Process</h2>
+      <ol className="pc-list">
+        {processCards.map((card, i) => {
+          const Icon = card.icon;
+          return (
+            <li key={card.id}>
+              <button type="button" className="pc-row" onClick={() => setOpened(i)}>
+                <span className="pc-icon"><Icon size={22} strokeWidth={1.5} /></span>
+                <span className="type-row">{titleOf(card)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {opened !== null && <OpenCards start={opened} onClose={() => setOpened(null)} />}
+    </section>
   );
 }
 

@@ -16,6 +16,34 @@
         "/projects/variant-level-packages/All-variant_bulk_column.png",
         "/projects/variant-level-packages/All-variant_bulk_selector.png"
       ],
+      "featured": 3,
+      "imageRatio": 1.857,
+      "captions": [
+        {
+          "title": "Product page",
+          "text": "Where merchants manage a product and its variants in the Shopify admin."
+        },
+        {
+          "title": "Add a package",
+          "text": "Merchants save a custom or carrier package once, with its size and weight, then reuse it across products."
+        },
+        {
+          "title": "Select variants in bulk",
+          "text": "“Edit package” sits with the other bulk actions, so several variants can be updated together."
+        },
+        {
+          "title": "Apply one package",
+          "text": "A single choice assigns the package to every selected variant."
+        },
+        {
+          "title": "Bulk editor column",
+          "text": "Merchants can add a Package column to the bulk editor and see assignments across products."
+        },
+        {
+          "title": "Choose a package in place",
+          "text": "Each cell lists saved packages with their dimensions, plus a shortcut to add a new one."
+        }
+      ],
       "tags": [
         "Product design lead",
         "Cross-team collaboration",
@@ -64,6 +92,25 @@
         "/projects/order-printer-vision/OP_picklist_printpreview.png"
       ],
       "galleryFooter": "*Future vision work is ongoing and confidential. Additional work samples can be shared offline",
+      "imageRatio": 1.574,
+      "captions": [
+        {
+          "title": "Template library",
+          "text": "Invoice, packing slip and pick list templates, ready to use from one page."
+        },
+        {
+          "title": "Pick list preview",
+          "text": "Merchants can preview the pick list with example order details before printing."
+        },
+        {
+          "title": "Print from orders",
+          "text": "Selecting several orders brings up Order Printer in the Print menu."
+        },
+        {
+          "title": "Print preview",
+          "text": "One pick list combines items from every selected order, filtered by location."
+        }
+      ],
       "tags": [
         "UX/UI Design"
       ],
@@ -107,6 +154,30 @@
         "/projects/marketing-automations/Custom_workflow.png",
         "/projects/marketing-automations/Marketing-automation-detail.png"
       ],
+      "featured": 2,
+      "imageRatio": 1.574,
+      "captions": [
+        {
+          "title": "Template library",
+          "text": "Ready-made automations for common moments, such as abandoned carts and new subscribers."
+        },
+        {
+          "title": "Template details",
+          "text": "A preview shows how the workflow runs before a merchant edits it or turns it on."
+        },
+        {
+          "title": "Email editor",
+          "text": "Merchants edit content, layout and spacing visually, with no code."
+        },
+        {
+          "title": "Workflow builder",
+          "text": "Conditions and actions can be added at any step, including actions from other installed apps."
+        },
+        {
+          "title": "Automation performance",
+          "text": "Reach, orders, conversion and sales sit above the workflow they measure."
+        }
+      ],
       "tags": [
         "Product design",
         "User research"
@@ -137,6 +208,68 @@
         "787f8a93-4615-4719-cf56-5ddb1d5df600"
       ],
       "cloudflareGalleryR2Urls": []
+    },
+    {
+      "id": "17",
+      "title": "Open",
+      "company": "Personal",
+      "featured": 1,
+      "description": "A creative collaboration and artifact sharing tool for design agencies",
+      "cardDescription": "A creative collaboration and artifact sharing tool for design agencies",
+      "image": "/projects/Open-tool/card.png",
+      "galleryImages": [
+        "/projects/Open-tool/open-short-demo.mp4",
+        "/projects/Open-tool/projects.png",
+        "/projects/Open-tool/canvas.png",
+        "/projects/Open-tool/comments.png"
+      ],
+      "imageRatio": 1.511,
+      "captions": [
+        {
+          "title": "A quick tour",
+          "text": "From the agency’s team space to a single site on a project canvas."
+        },
+        {
+          "title": "Team and project structure",
+          "text": "Strict permissions protect each client’s project work."
+        },
+        {
+          "title": "Media-rich canvases",
+          "text": "Inspiration and iteration, laid out together on one board."
+        },
+        {
+          "title": "Interactive assets",
+          "text": "Viewers can explore any asset in place and add feedback beside it."
+        }
+      ],
+      "tags": [
+        "Product design",
+        "AI-assisted coding"
+      ],
+      "year": "2026",
+      "role": "Product design, development",
+      "category": "Personal",
+      "overview": "A few friends and former colleagues started a branding and product design agency. They asked me to help improve processes for managing and sharing project artifacts. We went deep, auditing their workflows to find the areas of toil and friction.\n\nThe key issues we identified were:\n- Coordinating work across remote freelancers in different time zones\n- Spending too much time building and hosting artifacts for client presentations\n- Answering “where’s the link?” and digging up previous versions\n- Giving clients more visibility into the design process",
+      "solutions": [
+        "What if there was a tool that enabled easy async design collaboration and made the design process more visible to clients? The result: Open.\n\nDesigners create project spaces to host work for internal and external review. A space can hold any type of media - like inspiration sites, videos, mood boards, briefs, coded prototypes and finished asset libraries.\n\nWhen it’s time to share, they curate a canvas with only the things they want the client to see. It works for planned presentations and for async updates along the way. Clients have their own sign-in and can access project links for as long as they need to.\n\nThe agency brings in different freelancers for specific projects, so it became clear that user access and management would be important for protecting sensitive client information."
+      ],
+      "features": [
+        "Websites and artifacts you can interact with inside the tool",
+        "Clean, visual project boards",
+        "Coded prototype hosting",
+        "Comments and feedback",
+        "Sign-in and user management for the agency and its clients",
+        "Permissions and team management"
+      ],
+      "process": "I started by building a Claude skill that interrogates me on all the nitty-gritty design, motion and implementation details until we have a complete spec to build from.\n\nFrom there, I worked in Claude Code and shipped prototypes rapidly, so I could get feedback and improve the product quickly.",
+      "toolsUsed": [
+        "Figma",
+        "Claude Code",
+        "GitHub",
+        "Vercel",
+        "Neon",
+        "Cloudflare"
+      ]
     },
     {
       "id": "15",
@@ -198,6 +331,25 @@
         "/projects/Mantooth_Portfolio/Magic_path.png",
         "/projects/Mantooth_Portfolio/Figma.png",
         "/projects/Mantooth_Portfolio/Cursor.png"
+      ],
+      "imageRatio": 1.611,
+      "captions": [
+        {
+          "title": "The finished site",
+          "text": "The first version of this portfolio, in dark mode."
+        },
+        {
+          "title": "Exploring themes in Magic Path",
+          "text": "Color and layout variations of the home page, compared side by side."
+        },
+        {
+          "title": "Preparing images in Figma",
+          "text": "Project images laid out and framed on one canvas."
+        },
+        {
+          "title": "Building in Cursor",
+          "text": "Working with an AI agent on the site’s content and code."
+        }
       ],
       "tags": [
         "UX/UI Design",
@@ -327,6 +479,12 @@
       "cardDescription": "Responsive web and mobile app design",
       "image": "/projects/rigup/rigup_hero.png",
       "modalImage": "/projects/rigup/rigup_hero.png",
+      "captions": [
+        {
+          "title": "Admin experience",
+          "text": "A client page with details blurred for confidentiality."
+        }
+      ],
       "tags": [
         "UX/UI Design",
         "User research"
@@ -351,6 +509,29 @@
         "/projects/TxT/signup_1.jpg",
         "/projects/TxT/dashboard.jpg",
         "/projects/TxT/vehicle_lookup.jpg"
+      ],
+      "imageRatio": 1.71,
+      "captions": [
+        {
+          "title": "Mobile app",
+          "text": "Popular services, linked documents, and a barcode scan that adds a vehicle."
+        },
+        {
+          "title": "What you’ll need",
+          "text": "Account setup starts with a list of what to have ready."
+        },
+        {
+          "title": "One question at a time",
+          "text": "Each sign-up step asks for one thing, with a progress bar above it."
+        },
+        {
+          "title": "Dashboard",
+          "text": "Linked agencies and past transactions, together in one place."
+        },
+        {
+          "title": "Vehicle lookup",
+          "text": "A license plate and the last four digits of the VIN find a registration."
+        }
       ],
       "tags": [
         "UX/UI Design",
@@ -382,6 +563,21 @@
         "/projects/thread/Thread-responsive.png",
         "/projects/thread/Thread_Pre-ICO_System Flow.png"
       ],
+      "imageRatio": 1.429,
+      "captions": [
+        {
+          "title": "Home page",
+          "text": "The home page introduces the service with a simple illustration of how it connects people."
+        },
+        {
+          "title": "Desktop and mobile",
+          "text": "The token sale page, designed for both large and small screens."
+        },
+        {
+          "title": "Launch system map",
+          "text": "How marketing channels, the website and community updates work together before launch."
+        }
+      ],
       "tags": [
         "UX/UI Design",
         "Creative direction"
@@ -411,6 +607,25 @@
         "/projects/loom/Loom_homepage.png",
         "/projects/loom/Loom_Dash_Master.png"
       ],
+      "imageRatio": 1.429,
+      "captions": [
+        {
+          "title": "Freelancer profile",
+          "text": "Skills, years of experience and work examples on one page."
+        },
+        {
+          "title": "Product screens",
+          "text": "Pricing, proposals, invoices and project listings from across the marketplace."
+        },
+        {
+          "title": "Home page",
+          "text": "A clear promise and one main action: post a project."
+        },
+        {
+          "title": "Dashboard",
+          "text": "Active projects, new proposals and notifications at a glance."
+        }
+      ],
       "tags": [
         "Product design",
         "Cross-functional collaboration"
@@ -437,6 +652,12 @@
       "image": "/projects/finish-line/FinishLine_card.jpg",
       "galleryImages": [
         "/projects/finish-line/Live_app_Images.png"
+      ],
+      "captions": [
+        {
+          "title": "Mobile app",
+          "text": "The sneaker feed, personalized shop and product page."
+        }
       ],
       "tags": [
         "UX/UI Design",
@@ -489,12 +710,22 @@
     "headline": "Care. Craft. Dad jokes.",
     "photo": "/josh-photo-1mb.jpeg",
     "bio": [
-      "I'm passionate about designing things that people enjoy using and make their lives better. Over the last decade I've shaped products and advocated for design in product orgs of all sizes.",
-      "I'm a \"what if\" thinker and tinkerer by nature. In the past year, I've spent most of my time (and context windows) exploring the intersection of design tools and ai - incorporating coded protoypes into my design workflow.",
-      "Beside design and technology, I'm passionate about spending time with my family, cooking, ice hockey, running, and seeing live music."
+      "I design and build products that make people's lives easier. I'm passionate about getting to the root of real problems and solving them in creative, intuitive ways. For over a decade, I've shaped and evolved products in organizations of all sizes.",
+      "In 2024, I became obsessed with AI-assisted coding and how AI can improve the way design teams work. Since then, I've built tools that help designers adopt AI, make their work more visible and remove the toil between design and code.",
+      "Outside of work, I love spending time with my family, cooking, ice hockey, running and seeing live music."
     ],
     "resume": "/JoshMantooth_Resume_2025.pdf",
     "skills": {
+      "Tools": [
+        "GitHub",
+        "Claude Code",
+        "Codex",
+        "Grok Build",
+        "Replit",
+        "Figma",
+        "FigJam",
+        "Midjourney"
+      ],
       "Design": [
         "Collaborative design",
         "Rapid prototyping",
@@ -503,15 +734,6 @@
         "Critique",
         "Leadership and mentorship",
         "Stakeholder alignment"
-      ],
-      "Tools": [
-        "Figma",
-        "FigJam",
-        "Framer",
-        "Cursor",
-        "Claude",
-        "ChatGPT",
-        "Midjourney"
       ],
       "Strategy & research": [
         "User research",
