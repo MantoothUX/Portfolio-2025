@@ -107,8 +107,10 @@ export default function ProjectPage({ project: p }: { project: Project }) {
         </Section>
       )}
       {!!p.challenges?.length && <Section title="Challenges"><Items items={p.challenges} /></Section>}
-      {intro && <Section title="Solution"><p>{rich(intro)}</p>{points.length > 0 && <Bullets items={points} />}</Section>}
+      {intro && <Section title="Solution"><Prose text={intro} />{points.length > 0 && <Bullets items={points} />}</Section>}
       {intro && images}
+      {!!p.features?.length && <Section title="Key features"><Items items={p.features} /></Section>}
+      {p.process && <Section title="How I built it"><Prose text={p.process} /></Section>}
       {p.growthAndEvolution && <Section title="Growth and evolution"><Prose text={p.growthAndEvolution} /></Section>}
       {!!p.highlights?.length && <Section title="Highlights"><Items items={p.highlights} /></Section>}
       {!intro && images}

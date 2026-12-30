@@ -30,6 +30,8 @@ export type Project = {
   overview?: string;
   challenges?: string[];
   solutions?: string[];
+  features?: string[]; // Shown as "Key features"
+  process?: string; // Shown as "How I built it"
   growthAndEvolution?: string;
   highlights?: string[];
   outcomes?: string[];
@@ -38,7 +40,7 @@ export type Project = {
 
 const all = (content.projects as unknown as Project[]).filter((p) => !p.disabled);
 
-// PayPal, Shopify, Personal, then earlier work. Within each, featured first, then the order in content.json.
+// Featured projects come first, by number. Then PayPal, Shopify, Personal and earlier work, each in content.json order.
 const ORDER = ['PayPal', 'Shopify', 'Personal'];
 const rank = (p: Project) => {
   const i = ORDER.indexOf(p.category ?? '');
@@ -46,7 +48,7 @@ const rank = (p: Project) => {
 };
 
 /** Projects shown on the site, in display order. */
-export const projects = all.filter((p) => !p.hidden).sort((a, b) => rank(a) - rank(b) || (a.featured ?? 9) - (b.featured ?? 9));
+export const projects = all.filter((p) => !p.hidden).sort((a, b) => (a.featured ?? 9) - (b.featured ?? 9) || rank(a) - rank(b));
 
 export const blurb = (p: Project) => p.cardDescription || p.description;
 export const slugOf = (p: Project) => p.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

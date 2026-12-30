@@ -16,7 +16,7 @@
         "/projects/variant-level-packages/All-variant_bulk_column.png",
         "/projects/variant-level-packages/All-variant_bulk_selector.png"
       ],
-      "featured": 2,
+      "featured": 3,
       "imageRatio": 1.857,
       "captions": [
         {
@@ -154,7 +154,7 @@
         "/projects/marketing-automations/Custom_workflow.png",
         "/projects/marketing-automations/Marketing-automation-detail.png"
       ],
-      "featured": 1,
+      "featured": 2,
       "imageRatio": 1.574,
       "captions": [
         {
@@ -208,6 +208,68 @@
         "787f8a93-4615-4719-cf56-5ddb1d5df600"
       ],
       "cloudflareGalleryR2Urls": []
+    },
+    {
+      "id": "17",
+      "title": "Open",
+      "company": "Personal",
+      "featured": 1,
+      "description": "A creative collaboration and artifact sharing tool for design agencies",
+      "cardDescription": "A creative collaboration and artifact sharing tool for design agencies",
+      "image": "/projects/Open-tool/card.png",
+      "galleryImages": [
+        "/projects/Open-tool/open-short-demo.mp4",
+        "/projects/Open-tool/projects.png",
+        "/projects/Open-tool/canvas.png",
+        "/projects/Open-tool/comments.png"
+      ],
+      "imageRatio": 1.511,
+      "captions": [
+        {
+          "title": "A quick tour",
+          "text": "From the agency’s team space to a single site on a project canvas."
+        },
+        {
+          "title": "Team and project structure",
+          "text": "Strict permissions protect each client’s project work."
+        },
+        {
+          "title": "Media-rich canvases",
+          "text": "Inspiration and iteration, laid out together on one board."
+        },
+        {
+          "title": "Interactive assets",
+          "text": "Viewers can explore any asset in place and add feedback beside it."
+        }
+      ],
+      "tags": [
+        "Product design",
+        "AI-assisted coding"
+      ],
+      "year": "2026",
+      "role": "Product design, development",
+      "category": "Personal",
+      "overview": "A few friends and former colleagues started a branding and product design agency. They asked me to help improve processes for managing and sharing project artifacts. We went deep, auditing their workflows to find the areas of toil and friction.\n\nThe key issues we identified were:\n- Coordinating work across remote freelancers in different time zones\n- Spending too much time building and hosting artifacts for client presentations\n- Answering “where’s the link?” and digging up previous versions\n- Giving clients more visibility into the design process",
+      "solutions": [
+        "What if there was a tool that enabled easy async design collaboration and made the design process more visible to clients? The result: Open.\n\nDesigners create project spaces to host work for internal and external review. A space can hold any type of media - like inspiration sites, videos, mood boards, briefs, coded prototypes and finished asset libraries.\n\nWhen it’s time to share, they curate a canvas with only the things they want the client to see. It works for planned presentations and for async updates along the way. Clients have their own sign-in and can access project links for as long as they need to.\n\nThe agency brings in different freelancers for specific projects, so it became clear that user access and management would be important for protecting sensitive client information."
+      ],
+      "features": [
+        "Websites and artifacts you can interact with inside the tool",
+        "Clean, visual project boards",
+        "Coded prototype hosting",
+        "Comments and feedback",
+        "Sign-in and user management for the agency and its clients",
+        "Permissions and team management"
+      ],
+      "process": "I started by building a Claude skill that interrogates me on all the nitty-gritty design, motion and implementation details until we have a complete spec to build from.\n\nFrom there, I worked in Claude Code and shipped prototypes rapidly, so I could get feedback and improve the product quickly.",
+      "toolsUsed": [
+        "Figma",
+        "Claude Code",
+        "GitHub",
+        "Vercel",
+        "Neon",
+        "Cloudflare"
+      ]
     },
     {
       "id": "15",
