@@ -272,7 +272,7 @@ export default function PrototypesPage() {
                     <Folder className="w-4 h-4 sm:w-5 sm:h-5 text-green-600 dark:text-green-400 flex-shrink-0" />
                     <span className="text-(--ink)">{category.name}</span>
                   </button>
-                  <div className="ml-6 sm:ml-8 space-y-1.5 sm:space-y-2">
+                  <div className="ml-4 sm:ml-5 space-y-1.5 sm:space-y-2">
                     {category.items.map((item) => (
                       <motion.button
                         key={item.id}
