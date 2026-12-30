@@ -261,11 +261,11 @@
         "Sign-in and user management for the agency and its clients",
         "Permissions and team management"
       ],
-      "process": "I started by building a Claude skill that interrogates me on all the nitty-gritty design, motion and implementation details until we have a complete spec to build from.\n\nFrom there, I worked in Claude Code and shipped prototypes rapidly, so I could get feedback and improve the product quickly.",
+      "process": "I started by building a Claude skill that interrogates me on all the nitty-gritty design, motion and implementation details until we have a complete spec to build from.\n\nFrom there, I worked in Claude Code and shipped prototypes rapidly, so I could get feedback and improve the product quickly.\n\nI pulled page layouts, navigation and components into Figma for refinement throughout the process.",
       "toolsUsed": [
-        "Figma",
         "Claude Code",
         "GitHub",
+        "Figma",
         "Vercel",
         "Neon",
         "Cloudflare"
