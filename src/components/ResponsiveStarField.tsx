@@ -1,7 +1,5 @@
 import { useRef, useEffect, useMemo, useState, type RefObject } from "react";
-import { createPortal } from "react-dom";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Pause, Play } from "lucide-react";
 import * as THREE from "three";
 
 /* ─── Tuning ─── */
@@ -236,41 +234,23 @@ export default function ResponsiveStarField({ darkMode }: { darkMode: boolean })
   const reduceMotion = useReducedMotionFlag();
   const webglReady = useDeferWebGLMount();
   const maxDpr = useMemo(() => getNetworkMaxDpr(), []);
-  // The visitor's own choice wins; otherwise follow the system motion setting.
-  const [userPaused, setUserPaused] = useState<boolean | null>(null);
-  const paused = userPaused ?? reduceMotion;
 
   return (
-    <>
-      <div
-        className="fixed inset-0 overflow-hidden z-0 pointer-events-none"
-        style={{ background: "var(--grain) var(--paper)" }}
-        aria-hidden
-      >
-        {webglReady && (
-          <Canvas
-            camera={{ position: [0, 0, 0], fov: FOV, near: 0.1, far: DEPTH * 2 }}
-            dpr={[1, maxDpr] as [number, number]}
-            gl={{ antialias: false, alpha: true }}
-            style={{ pointerEvents: "none" }}
-          >
-            <StarStream darkMode={darkMode} paused={paused} />
-          </Canvas>
-        )}
-      </div>
-      {/* Portaled so page content can't cover it. WCAG 2.2.2 requires a pause control. */}
-      {webglReady &&
-        createPortal(
-          <button
-            type="button"
-            onClick={() => setUserPaused(!paused)}
-            aria-label={paused ? "Play background animation" : "Pause background animation"}
-            className="fixed left-4 bottom-24 sm:left-6 sm:bottom-6 z-40 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-(--edge) bg-white/70 text-[#13531C] backdrop-blur-md transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current dark:bg-zinc-900/60 dark:text-[#7bf1a8]"
-          >
-            {paused ? <Play size={18} aria-hidden /> : <Pause size={18} aria-hidden />}
-          </button>,
-          document.body
-        )}
-    </>
+    <div
+      className="fixed inset-0 overflow-hidden z-0 pointer-events-none"
+      style={{ background: "var(--grain) var(--paper)" }}
+      aria-hidden
+    >
+      {webglReady && (
+        <Canvas
+          camera={{ position: [0, 0, 0], fov: FOV, near: 0.1, far: DEPTH * 2 }}
+          dpr={[1, maxDpr] as [number, number]}
+          gl={{ antialias: false, alpha: true }}
+          style={{ pointerEvents: "none" }}
+        >
+          <StarStream darkMode={darkMode} paused={reduceMotion} />
+        </Canvas>
+      )}
+    </div>
   );
 }
